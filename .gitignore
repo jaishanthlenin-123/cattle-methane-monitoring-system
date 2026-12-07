@@ -1,0 +1,94 @@
+# =====================================================
+# Logs & Debug Output
+# =====================================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+firebase-debug.log*
+firebase-debug.*.log*
+
+# =====================================================
+# Firebase Local State & Credentials
+# =====================================================
+.firebase/
+.firebaserc
+.dataconnect/
+*service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+
+# =====================================================
+# Secrets, Environment & Local Configs
+# =====================================================
+.env
+.env.*
+!.env.example
+secrets.h
+config.local.h
+credentials.json
+
+# =====================================================
+# Arduino / ESP32 Build Outputs & Binaries
+# =====================================================
+build/
+*.bin
+*.elf
+*.hex
+*.map
+*.eep
+*.lss
+*.sym
+*.srec
+*.dfu
+
+# =====================================================
+# Temporary Files & Extracted Scratch Artifacts
+# =====================================================
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+*_script.js
+clean_script.js
+extracted_script.js
+
+# =====================================================
+# IDE & Editor Settings
+# =====================================================
+.vscode/
+.idea/
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+
+# =====================================================
+# Node / Build Caches & Coverage
+# =====================================================
+node_modules/
+lib-cov/
+coverage/
+.nyc_output/
+.grunt/
+bower_components/
+.npm/
+.eslintcache
+.node_repl_history
+*.tgz
+.yarn-integrity
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# =====================================================
+# Operating System Metadata
+# =====================================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Cattle Methane Monitoring – Slide</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#e9ecea;font-family:'IBM Plex Sans',Helvetica,Arial,sans-serif;color:#2B2F2E;overflow:hidden}
+#stage{width:1920px;height:1080px;background:#fff;padding:36px 44px 0;display:flex;flex-direction:column;gap:16px;position:absolute;left:50%;top:50%;transform-origin:center}
+.row{display:flex;gap:16px}
+.card{flex:1;min-width:0;border:1px solid #D9DEDB;border-radius:4px;padding:18px 20px;display:flex;flex-direction:column}
+.h{font-size:15px;font-weight:600;letter-spacing:.07em;color:#1F5C3A;margin-bottom:12px;text-transform:uppercase}
+.wt{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:15px;font-weight:600;letter-spacing:.07em}
+.num{width:24px;height:24px;border-radius:50%;background:#1F5C3A;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;letter-spacing:0}
+.cap{margin-top:12px;font-size:13.5px;line-height:1.4;color:#4A504E}
+.arr{width:28px;flex:none;align-self:center}
+.li{display:flex;gap:9px;font-size:14px;line-height:1.35;padding:4px 0}
+.li i{font-style:normal;color:#1F5C3A;font-weight:600;flex:none}
+.it{display:flex;gap:12px;align-items:center;padding:4px 0;border-bottom:1px solid #E8EBE9}
+.it b{font-weight:600;font-size:14px;display:block}
+.it span{font-size:12.5px;color:#5A615F}
+.sub{font-size:12.5px;color:#5A615F}
+/* image slots */
+.slot{position:relative;background:#EEF0EF;border:1px dashed #B9C0BC;overflow:hidden;flex:none;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#5A615F}
+.slot:hover{background:#E4E8E5;border-color:#1F5C3A}
+.slot.drag{outline:2px solid #1F5C3A}
+.slot.has{border:1px solid #D9DEDB;background:#fff}
+.slot img{width:100%;height:100%;object-fit:cover;display:block}
+.slot .x{position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(43,47,46,.8);color:#fff;cursor:pointer;display:none;font-size:13px;line-height:22px;padding:0}
+.slot.has:hover .x{display:block}
+.slot .fit{position:absolute;top:4px;right:30px;height:22px;border:0;border-radius:11px;background:rgba(43,47,46,.8);color:#fff;cursor:pointer;display:none;font-size:11px;padding:0 8px}
+.slot.has:hover .fit{display:block}
+#bar{position:fixed;left:12px;bottom:12px;background:#2B2F2E;color:#fff;font-size:13px;padding:8px 14px;border-radius:6px;z-index:9;display:flex;gap:14px;align-items:center}
+#bar button{background:#1F5C3A;color:#fff;border:0;border-radius:4px;padding:5px 10px;cursor:pointer;font:inherit}
+@media print{html,body{overflow:visible;background:#fff}#bar,.x,.fit{display:none!important}#stage{position:static;transform:none!important}.slot:not(.has){border:1px solid #D9DEDB}@page{size:1920px 1080px;margin:0}}
+</style>
+</head>
+<body>
+<div id="stage">
+ <div style="align-self:flex-start;font-size:15px;font-weight:600;letter-spacing:.07em;color:#1F5C3A;border-bottom:2px solid #1F5C3A;padding-bottom:4px;margin-bottom:-4px">END-TO-END WORKFLOW</div>
+
+ <div class="row" style="height:332px;gap:0">
+  <div class="card"><div class="wt"><span class="num">1</span>Individual Animal</div>
+   <div class="slot" data-h="168" data-w="100%" data-label="Cow photo<br>(sensor near the muzzle)"></div>
+   <div class="cap">Sensor mounted near the muzzle (using lightweight, non-invasive attachment).</div></div>
+  <svg class="arr" width="28" height="10"><line x1="2" y1="5" x2="22" y2="5" stroke="#6B7270"/><path d="M19 1L25 5L19 9" fill="none" stroke="#6B7270"/></svg>
+  <div class="card"><div class="wt"><span class="num">2</span>Sensing</div>
+   <div style="display:flex;gap:12px"><div class="slot" data-h="168" data-w="55%" data-label="Sensor unit photo"></div>
+   <div style="flex:1;font-size:12.5px;line-height:1.35"><p style="margin:0 0 8px"><b>CH₄ sensor</b><br>(MQ-4 / advanced)</p><p style="margin:0 0 8px"><b>Temperature &amp; humidity sensor</b></p><p style="margin:0"><b>Airflow / IMU</b><br>(optional)</p></div></div>
+   <div class="cap">Captures methane concentration and environmental parameters in the breathing zone.</div></div>
+  <svg class="arr" width="28" height="10"><line x1="2" y1="5" x2="22" y2="5" stroke="#6B7270"/><path d="M19 1L25 5L19 9" fill="none" stroke="#6B7270"/></svg>
+  <div class="card"><div class="wt"><span class="num">3</span>Edge Processing</div>
+   <div style="display:flex;gap:12px"><div class="slot" data-h="168" data-w="55%" data-label="ESP32 board photo"></div>
+   <div style="flex:1"><div class="li"><i>•</i>ESP32</div><div class="li"><i>•</i>Signal filtering</div><div class="li"><i>•</i>Event detection</div><div class="li"><i>•</i>Timestamping</div><div class="li"><i>•</i>Animal ID</div><div class="li"><i>•</i>Local storage</div></div></div>
+   <div class="cap">Processes data in real-time and stores it locally when offline.</div></div>
+  <svg class="arr" width="28" height="10"><line x1="2" y1="5" x2="22" y2="5" stroke="#6B7270"/><path d="M19 1L25 5L19 9" fill="none" stroke="#6B7270"/></svg>
+  <div class="card"><div class="wt"><span class="num">4</span>Connectivity</div>
+   <div style="display:flex;gap:10px;height:168px;text-align:center">
+    <div style="flex:1"><div class="slot" data-h="110" data-w="100%" data-label="Wi-Fi image"></div><b style="font-size:14px;display:block;margin-top:8px">Wi-Fi</b><span class="sub">(current)</span></div>
+    <div style="flex:1"><div class="slot" data-h="110" data-w="100%" data-label="LoRa image"></div><b style="font-size:14px;display:block;margin-top:8px">LoRa / LoRaWAN</b><span class="sub">(future)</span></div>
+    <div style="flex:1"><div class="slot" data-h="110" data-w="100%" data-label="GSM image"></div><b style="font-size:14px;display:block;margin-top:8px">GSM / Cellular</b><span class="sub">(future)</span></div></div>
+   <div class="cap">Syncs data to research server when online. Works offline and uploads later.</div></div>
+  <svg class="arr" width="28" height="10"><line x1="2" y1="5" x2="22" y2="5" stroke="#6B7270"/><path d="M19 1L25 5L19 9" fill="none" stroke="#6B7270"/></svg>
+  <div class="card"><div class="wt"><span class="num">5</span>Research Platform</div>
+   <div class="slot" data-h="168" data-w="100%" data-label="Laptop + phone dashboard image"></div>
+   <div class="cap">Live data, historical records, animal-wise analysis, CSV export, API access and experimental tracking.</div></div>
+ </div>
+
+ <div class="row" style="height:410px">
+  <div class="card"><div class="h">Technology Stack</div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Methane Sensor</b><span>(MQ-4 / advanced CH₄ sensor)</span></div></div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>ESP32</b><span>(Edge controller)</span></div></div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Environmental Sensors</b><span>(Temperature, Humidity, Airflow/IMU)</span></div></div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Local Storage</b><span>(SD card / Flash)</span></div></div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Connectivity</b><span>(Wi-Fi / LoRa / GSM – future)</span></div></div>
+   <div class="it"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Cloud / Server</b><span>(Firebase / AWS / custom)</span></div></div>
+   <div class="it" style="border:0"><div class="slot" data-h="36" data-w="44px" data-label="+"></div><div><b>Dashboard &amp; Analytics</b><span>(Web + Mobile)</span></div></div>
+  </div>
+  <div class="card" style="flex:1.35"><div class="h">Calibration &amp; Quantification</div>
+   <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+    <div style="width:28%"><div class="slot" data-h="96" data-w="100%" data-label="Gas cylinder image"></div><div style="font-size:11.5px;text-align:center;margin-top:5px">Certified CH₄ calibration gas</div></div>
+    <span style="color:#6B7270">→</span>
+    <div style="width:28%"><div class="slot" data-h="96" data-w="100%" data-label="Sensor board image"></div><div style="font-size:11.5px;text-align:center;margin-top:5px">Sensor response</div></div>
+    <span style="color:#6B7270">→</span>
+    <div style="flex:1"><div class="slot" data-h="104" data-w="100%" data-label="Calibration curve">
+     <svg width="100%" height="104" viewBox="0 0 150 104"><text x="75" y="10" font-size="9" font-weight="600" text-anchor="middle" fill="#2B2F2E">Calibration curve</text><path d="M20 16V84H144" fill="none" stroke="#6B7270"/><line x1="24" y1="80" x2="138" y2="26" stroke="#1F5C3A" stroke-width="1.5"/><g fill="#1F5C3A"><circle cx="30" cy="76" r="2.2"/><circle cx="52" cy="66" r="2.2"/><circle cx="74" cy="56" r="2.2"/><circle cx="96" cy="46" r="2.2"/><circle cx="118" cy="36" r="2.2"/></g><text x="82" y="98" font-size="8" text-anchor="middle" fill="#5A615F">CH₄ concentration (ppm)</text><text x="9" y="50" font-size="8" fill="#5A615F" transform="rotate(-90 9 50)" text-anchor="middle">Sensor output</text></svg></div></div></div>
+   <div class="li"><i>•</i>Use certified methane reference gas</div><div class="li"><i>•</i>Build sensor calibration curve</div><div class="li"><i>•</i>Convert sensor signal to CH₄ concentration (ppm/%)</div><div class="li"><i>•</i>Apply environmental compensation (temperature/humidity)</div><div class="li"><i>•</i>Validate with reference method</div>
+   <div style="margin-top:auto;background:#E9F2EC;padding:10px 12px;font-size:13.5px"><b style="font-weight:600">From concentration → to emission rate</b><div class="sub">(using airflow/ventilation data, where applicable)</div></div></div>
+  <div class="card"><div class="h">Validation Plan</div>
+   <div class="it" style="padding:8px 0"><b>Sensor response &amp; repeatability</b></div><div class="it" style="padding:8px 0"><b>Temperature &amp; humidity effects</b></div><div class="it" style="padding:8px 0"><b>Environmental robustness</b></div><div class="it" style="padding:8px 0"><b>Animal movement effects</b></div><div class="it" style="padding:8px 0"><b>Cross-sensitivity (other gases)</b></div><div class="it" style="padding:8px 0"><b>Comparison with reference method</b></div><div class="it" style="padding:8px 0"><b>Long-duration operation</b></div><div class="it" style="padding:8px 0;border:0"><b>Offline data sync &amp; integrity</b></div></div>
+  <div class="card" style="flex:1.2"><div class="h">Research Dashboard (Example)</div>
+   <div class="slot" data-h="200" data-w="100%" data-label="Dashboard screenshot<br>(replaces the sample chart)">
+    <div style="width:100%;padding:8px 12px;text-align:left"><div style="font-size:12px;color:#5A615F;margin-bottom:4px">CH₄ concentration (ppm)</div>
+    <svg width="100%" height="120" viewBox="0 0 330 130"><path d="M10 10V114H326" fill="none" stroke="#B9BEBC"/><path d="M10 62H326" stroke="#E8EBE9"/><polyline points="12,70 33,58 54,74 75,50 96,62 117,44 138,66 159,52 180,40 201,60 222,48 243,34 264,56 285,46 306,38" fill="none" stroke="#1F5C3A" stroke-width="1.6"/></svg></div></div>
+   <div style="font-size:12px;font-weight:600;margin:10px 0 2px">Recent events</div>
+   <div style="display:flex;font-size:12px;padding:5px 0;border-bottom:1px solid #E8EBE9;font-weight:600"><span style="flex:1">Time</span><span style="flex:1">Animal</span><span style="flex:1;text-align:right">CH₄ (ppm)</span></div>
+   <div style="display:flex;font-size:12px;padding:5px 0;border-bottom:1px solid #E8EBE9"><span style="flex:1">10:24</span><span style="flex:1">C-01</span><span style="flex:1;text-align:right">1280</span></div>
+   <div style="display:flex;font-size:12px;padding:5px 0;border-bottom:1px solid #E8EBE9"><span style="flex:1">11:03</span><span style="flex:1">C-03</span><span style="flex:1;text-align:right">1640</span></div>
+   <div style="display:flex;font-size:12px;padding:5px 0"><span style="flex:1">12:17</span><span style="flex:1">C-02</span><span style="flex:1;text-align:right">980</span></div></div>
+ </div>
+
+ <div class="row" style="height:178px">
+  <div class="card" style="flex:1.6"><div class="h" style="margin-bottom:8px">Target Users</div>
+   <div style="display:flex;gap:12px;flex:1;text-align:center;font-size:13px;line-height:1.3">
+    <div style="flex:1"><div class="slot" data-h="58" data-w="100%" data-label="+"></div><div style="margin-top:6px">Research Institutes<br>(ICAR, etc.)</div></div>
+    <div style="flex:1"><div class="slot" data-h="58" data-w="100%" data-label="+"></div><div style="margin-top:6px">Universities<br>&amp; Academic Labs</div></div>
+    <div style="flex:1"><div class="slot" data-h="58" data-w="100%" data-label="+"></div><div style="margin-top:6px">Livestock Researchers<br>&amp; Scientists</div></div>
+    <div style="flex:1"><div class="slot" data-h="58" data-w="100%" data-label="+"></div><div style="margin-top:6px">Animal Nutrition<br>Researchers</div></div>
+    <div style="flex:1"><div class="slot" data-h="58" data-w="100%" data-label="+"></div><div style="margin-top:6px">GHG / Climate<br>Researchers</div></div></div></div>
+  <div class="card" style="flex:1.1"><div class="h">Expected Outcomes</div><div class="li"><i>✓</i>Accurate CH₄ concentration measurements</div><div class="li"><i>✓</i>Individual-animal emission profiles</div><div class="li"><i>✓</i>High-quality, traceable research datasets</div><div class="li"><i>✓</i>Validated, reproducible and scalable system</div></div>
+  <div class="card" style="flex:1.1"><div class="h">Impact</div><div class="li"><i>–</i>Better understanding of enteric methane emissions</div><div class="li"><i>–</i>Supports mitigation research &amp; interventions</div><div class="li"><i>–</i>Enables climate and carbon accounting studies</div><div class="li"><i>–</i>Accelerates evidence-based livestock research</div></div>
+ </div>
+
+ <div style="margin-top:auto;height:46px;background:#1F5C3A;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:14px;font-weight:600;letter-spacing:.06em"><span>MEASURE → QUANTIFY → VALIDATE → ANALYZE → A SUSTAINABLE TOMORROW</span><span style="font-weight:400;letter-spacing:0">Science today. Lower emissions tomorrow.</span></div>
+</div>
+
+<div id="bar"><span>Click or drag an image onto any gray box. Hover a photo for ✕ remove / fit.</span><button onclick="window.print()">Print / Save PDF</button></div>
+
+<script>
+document.querySelectorAll('.slot').forEach(function(s){
+  var h=s.dataset.h, w=s.dataset.w, def=s.innerHTML.trim();
+  s.style.height=h+'px'; s.style.width=w;
+  if(!def) s.innerHTML='<span>'+(s.dataset.label==='+'?'+':'+ Add image<br><small>'+s.dataset.label+'</small>')+'</span>';
+  var orig=s.innerHTML, inp=document.createElement('input');
+  inp.type='file'; inp.accept='image/*'; inp.style.display='none'; s.appendChild(inp);
+  function show(file){
+    if(!file||!file.type.startsWith('image/'))return;
+    var r=new FileReader();
+    r.onload=function(){
+      s.classList.add('has'); s.innerHTML='<img alt="">'; s.firstChild.src=r.result;
+      var x=document.createElement('button'); x.className='x'; x.textContent='✕'; x.title='Remove image';
+      x.onclick=function(e){e.stopPropagation(); s.classList.remove('has'); s.innerHTML=orig; s.appendChild(inp); inp.value='';};
+      var f=document.createElement('button'); f.className='fit'; f.textContent='Fit';
+      f.onclick=function(e){e.stopPropagation(); var i=s.querySelector('img'); i.style.objectFit=i.style.objectFit==='contain'?'cover':'contain';};
+      s.appendChild(x); s.appendChild(f); s.appendChild(inp);
+    };
+    r.readAsDataURL(file);
+  }
+  s.addEventListener('click',function(){ if(!s.classList.contains('has')) inp.click(); });
+  inp.addEventListener('change',function(){show(inp.files[0])});
+  s.addEventListener('dragover',function(e){e.preventDefault();s.classList.add('drag')});
+  s.addEventListener('dragleave',function(){s.classList.remove('drag')});
+  s.addEventListener('drop',function(e){e.preventDefault();s.classList.remove('drag');show(e.dataTransfer.files[0])});
+});
+function fit(){var k=Math.min(innerWidth/1920,innerHeight/1080);document.getElementById('stage').style.transform='translate(-50%,-50%) scale('+k+')';}
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

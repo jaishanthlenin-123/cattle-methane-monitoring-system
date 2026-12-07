@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "devices": {
+      "$deviceId": {
+        "current": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid == $deviceId",
+          ".validate": "newData.hasChildren(['device_id', 'timestamp']) && newData.child('device_id').val() == $deviceId"
+        },
+        "history": {
+          ".read": "auth != null",
+          "$recordId": {
+            ".write": "auth != null && auth.uid == $deviceId",
+            ".validate": "newData.hasChildren(['device_id', 'timestamp']) && newData.child('device_id').val() == $deviceId"
+          }
+        },
+        "ai_analysis": {
+          ".read": "auth != null",
+          ".write": false
+        },
+        "calibration_status": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid == $deviceId"
+        },
+        "calibration_command": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren(['action', 'command_id', 'status'])"
+        }
+      }
+    }
+  }
+}
