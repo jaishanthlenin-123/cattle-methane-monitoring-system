@@ -10,6 +10,7 @@ An end-to-end, wearable, muzzle-mounted IoT monitoring system designed to collec
 
 - [Project Overview](#project-overview)
 - [Key Features](#key-features)
+- [Dashboard Screenshots](#dashboard-screenshots)
 - [System Architecture](#system-architecture)
 - [Hardware Requirements](#hardware-requirements)
 - [Software Requirements](#software-requirements)
@@ -60,6 +61,30 @@ Every feature listed below is implemented directly in [firmware/main/main.ino](f
 - **LittleFS Offline Data Buffering:** Queues unsent telemetry as JSON Lines in `/buffer.jsonl` (up to `1,000` readings) and drains buffered entries to Firebase `/history` once connectivity returns.
 - **Multilingual Live Web Dashboard:** Built with **Researcher Dashboard** (8-card Live Readings grid, Cow Head Orientation panel with Artificial Horizon tilt visualizer, Chart.js history plots, Methane Alert modal, AI Health follow-up listener) and **Farmer View**, translated across **English**, **Tamil**, and **Hindi**.
 - **CSV / Excel Data Export:** One-click UTF-8 BOM CSV downloads (`Last 60 Readings` and `Complete History`) with 24 columns including IST timestamps (`DD-MM-YYYY HH:MM:SS AM/PM`) and orientation labels.
+
+---
+
+## Dashboard Screenshots
+
+The screenshots below show the existing web dashboard of the cattle methane monitoring system, illustrating live telemetry cards, orientation tracking, two-stage IMU calibration controls, sensor charts, and CSV export tools.
+
+### Main Dashboard, Live Sensor Readings & Data Export
+
+Displays the main Researcher Dashboard view (`cow_014`), including the multilingual selector (`English`), device connection bar (`Connect` / `Disconnect` and connection status), view toggle (`Researcher Dashboard` / `Farmer View`), the 8-card **Live Readings** grid (Temperature, Humidity, Methane, Battery, Head Position, Side Tilt, Head Turning, and Movement), the **Methane Alert** threshold configuration (`300 ppm`), and the **Download Data** export buttons (`Last 60 Readings` and `Complete History`).
+
+![Main Dashboard, Live Sensor Readings, and Data Export](assets/screenshots/Dashboard.png)
+
+### Cow Orientation Monitoring & Calibration Interface
+
+Shows the **Cow Head Orientation** panel backed by the MPU6050 IMU (`Head Position`, `Side Tilt`, `Head Turning`, and `Movement` cards with live angles and activity values), the **IMU & Muzzle Reference Calibration** interface (`Calibrate IMU`, `Set Neutral Reference`, and `Recalibrate / Reset` controls with saved bias and neutral reference readouts), the **Wearable Tilt Indicator** artificial horizon visualizer, and the **Animal Posture & Behavioral Context** summary.
+
+![Cow Orientation Monitoring and Calibration Interface](assets/screenshots/IMU.png)
+
+### Historical Data and Analytics
+
+Shows the **Sensor Charts** section with four multi-point time-series plots tracking **Temperature & Humidity**, **Methane** concentration estimates (`ppm`), 3-axis **Acceleration** (`Accel X`, `Accel Y`, `Accel Z`), and 3-axis **Gyroscope** angular velocity (`Gyro X`, `Gyro Y`, `Gyro Z`).
+
+![Historical Data and Sensor Charts](assets/screenshots/GRAPHS.png)
 
 ---
 
