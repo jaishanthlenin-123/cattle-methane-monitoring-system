@@ -25,7 +25,7 @@ An end-to-end, wearable, muzzle-mounted IoT monitoring system designed to collec
 - [Limitations](#limitations)
 - [Future Improvements](#future-improvements)
 - [Team](#team)
-- [License and Contributions](#license-and-contributions)
+- [License and Intellectual Property](#license-and-intellectual-property)
 
 ---
 
@@ -274,7 +274,6 @@ Detailed equations, thresholds, and physical verification steps are documented i
 ```text
 cattle-methane-monitoring-system/
 ├── README.md                        # Project overview, setup guides, and limitations
-├── LICENSE                          # MIT License
 ├── .gitignore                       # Excludes build outputs, secrets, temp files, .firebaserc
 ├── firebase.json                    # Root Firebase Hosting configuration (public: "dashboard")
 ├── firmware/
@@ -340,8 +339,6 @@ cattle-methane-monitoring-system/
 
 ---
 
-## License and Contributions
+### License and Intellectual Property
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
-Contributions, issue reports, and hardware/calibration improvements are welcome via pull requests. Please run `python scripts/validate_repo.py` and verify that no credentials or temporary build files are included before committing changes.
+This project is developed under Microcosm. Licensing, intellectual property ownership and contribution permissions are subject to the applicable organizational policies. The licensing terms are yet to be confirmed.
