@@ -334,6 +334,26 @@ cattle-methane-monitoring-system/
 
 ---
 
+## Android Application
+
+**🚧 Android App: In Development**
+
+The Cattle Monitor Android application is being developed using Flutter and Dart. The initial application implementation is complete, and automated tests and debug/release APK builds have passed. Physical-device testing, live Firebase telemetry verification and ESP32 integration validation are still pending.
+
+- **Technology:** Flutter and Dart (`firebase_core`, `firebase_database`, `firebase_auth`, `fl_chart`, `provider`, `csv`, `share_plus`)
+- **App Source Directory:** [`android-app/`](android-app/) (see [`android-app/README.md`](android-app/README.md) for local Firebase setup and build steps)
+- **Implemented Screens & Features:**
+  - **Home Dashboard:** Live herd overview (total/online/offline devices), temperature, humidity, MQ-4 reading, battery status, and 4 cow head orientation cards with `N/A` / `Unknown` fallbacks
+  - **Cattle Devices & Cow Details:** Device discovery (`/registered_devices`, `/user_devices`, public device probing), connectivity freshness badges (`Live` / `Stale` / `Offline`), IMU diagnostics, and recent history archive
+  - **Analytics (`fl_chart`):** Interactive MQ-4 gas-response, temperature, and humidity trend charts with IST session filters
+  - **Data Export:** 24-column UTF-8 BOM CSV export matching the dashboard format (`timestamp` + `timestamp_ist`) via Android Share Sheet
+  - **Role-Gated IMU Calibration:** Firebase Email/Password sign-in, live `calibration_status` display, and confirmation-gated `calibrate_imu`, `calibrate_reference`, `set_axes`, and `reset_calibration` command dispatch
+- **Automated Testing Status:** `9/9` unit and widget tests passed (`flutter analyze` passed with zero issues; `flutter test` passed 9/9)
+- **Build Status:** Debug and release APK compilation successful (`flutter build apk --debug` and `flutter build apk --release`)
+- **Remaining Work:** Physical Android device testing, live end-to-end Firebase telemetry verification, and live ESP32 hardware calibration validation
+
+---
+
 ## Limitations
 
 - **Preliminary MQ-4 Responses Only:** The MQ-4 sensor outputs unvalidated analog voltage responses to reducing/combustible gases (and cross-sensitivity to humidity, temperature, and other gases).
