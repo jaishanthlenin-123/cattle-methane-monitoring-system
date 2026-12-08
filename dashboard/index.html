@@ -76,6 +76,41 @@ header{
     display:flex;
     align-items:center;
     gap:15px;
+    flex-wrap:wrap;
+}
+
+.header-brands{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    flex-shrink:0;
+}
+
+.header-brand-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    height:40px;
+    padding:3px 6px;
+    background:#ffffff;
+    border:1px solid var(--line);
+    border-radius:9px;
+    box-shadow:0 1px 4px rgba(0,0,0,0.28);
+    flex-shrink:0;
+}
+
+.header-brand-badge.square{
+    width:40px;
+    padding:3px;
+}
+
+.header-brand-badge img{
+    height:100%;
+    width:auto;
+    max-width:96px;
+    object-fit:contain;
+    display:block;
+    border-radius:6px;
 }
 
 .language{
@@ -1400,6 +1435,15 @@ header{
             </option>
 
         </select>
+
+        <div class="header-brands">
+            <span class="header-brand-badge square" title="FORGE">
+                <img src="assets/forge-logo.jpg" alt="FORGE logo">
+            </span>
+            <span class="header-brand-badge" title="Microcosm">
+                <img src="assets/microcosm-logo.png" alt="Microcosm logo">
+            </span>
+        </div>
 
     </div>
 

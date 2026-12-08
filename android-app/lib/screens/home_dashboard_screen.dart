@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../utils/timestamp_utils.dart';
 import '../widgets/empty_state_card.dart';
 import '../widgets/orientation_card.dart';
+import '../widgets/responsive_card_grid.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sensor_card.dart';
 import '../widgets/status_badge.dart';
@@ -176,68 +177,57 @@ class HomeDashboardScreen extends StatelessWidget {
                 : null,
           ),
           const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 600 ? 4 : 2;
-              return GridView.count(
-                crossAxisCount: cols,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: cols == 4 ? 1.2 : 1.32,
-                children: [
-                  SensorCard(
-                    label: 'Temperature',
-                    value: reading?.temperature != null
-                        ? reading!.temperature!.toStringAsFixed(1)
-                        : 'N/A',
-                    unit: '°C',
-                    icon: Icons.thermostat_rounded,
-                    accentColor: AppTheme.statusStale,
-                    subtitle: 'DHT11 Ambient',
-                  ),
-                  SensorCard(
-                    label: 'Humidity',
-                    value: reading?.humidity != null
-                        ? reading!.humidity!.toStringAsFixed(0)
-                        : 'N/A',
-                    unit: '%',
-                    icon: Icons.water_drop_outlined,
-                    accentColor: AppTheme.statusInfo,
-                    subtitle: 'Relative Humidity',
-                  ),
-                  SensorCard(
-                    label: 'MQ-4 Reading',
-                    value: reading?.methanePpm != null
-                        ? reading!.methanePpm!.toStringAsFixed(1)
-                        : (reading?.mq4Voltage != null
-                            ? reading!.mq4Voltage!.toStringAsFixed(3)
-                            : 'N/A'),
-                    unit: reading?.methanePpm != null
-                        ? 'PPM*'
-                        : (reading?.mq4Voltage != null ? 'V' : null),
-                    icon: Icons.air_rounded,
-                    accentColor: AppTheme.primaryGreen,
-                    subtitle: reading?.mq4Adc != null
-                        ? 'ADC: ${reading!.mq4Adc} • Uncalibrated*'
-                        : 'Preliminary response',
-                  ),
-                  SensorCard(
-                    label: 'Battery',
-                    value: reading?.batteryPct != null
-                        ? reading!.batteryPct!.toStringAsFixed(0)
-                        : 'N/A',
-                    unit: '%',
-                    icon: Icons.battery_charging_full_rounded,
-                    accentColor: AppTheme.statusLive,
-                    subtitle: reading?.batteryV != null
-                        ? '${reading!.batteryV!.toStringAsFixed(2)} V (3S Li-ion)'
-                        : '3S Li-ion Pack',
-                  ),
-                ],
-              );
-            },
+          ResponsiveCardGrid(
+            children: [
+              SensorCard(
+                label: 'Temperature',
+                value: reading?.temperature != null
+                    ? reading!.temperature!.toStringAsFixed(1)
+                    : 'N/A',
+                unit: '°C',
+                icon: Icons.thermostat_rounded,
+                accentColor: AppTheme.statusStale,
+                subtitle: 'DHT11 Ambient',
+              ),
+              SensorCard(
+                label: 'Humidity',
+                value: reading?.humidity != null
+                    ? reading!.humidity!.toStringAsFixed(0)
+                    : 'N/A',
+                unit: '%',
+                icon: Icons.water_drop_outlined,
+                accentColor: AppTheme.statusInfo,
+                subtitle: 'Relative Humidity',
+              ),
+              SensorCard(
+                label: 'MQ-4 Reading',
+                value: reading?.methanePpm != null
+                    ? reading!.methanePpm!.toStringAsFixed(1)
+                    : (reading?.mq4Voltage != null
+                        ? reading!.mq4Voltage!.toStringAsFixed(3)
+                        : 'N/A'),
+                unit: reading?.methanePpm != null
+                    ? 'PPM*'
+                    : (reading?.mq4Voltage != null ? 'V' : null),
+                icon: Icons.air_rounded,
+                accentColor: AppTheme.primaryGreen,
+                subtitle: reading?.mq4Adc != null
+                    ? 'ADC: ${reading!.mq4Adc} • Uncalibrated*'
+                    : 'Preliminary response',
+              ),
+              SensorCard(
+                label: 'Battery',
+                value: reading?.batteryPct != null
+                    ? reading!.batteryPct!.toStringAsFixed(0)
+                    : 'N/A',
+                unit: '%',
+                icon: Icons.battery_charging_full_rounded,
+                accentColor: AppTheme.statusLive,
+                subtitle: reading?.batteryV != null
+                    ? '${reading!.batteryV!.toStringAsFixed(2)} V (3S Li-ion)'
+                    : '3S Li-ion Pack',
+              ),
+            ],
           ),
           const SizedBox(height: 18),
 
@@ -247,50 +237,39 @@ class HomeDashboardScreen extends StatelessWidget {
             subtitle: 'MPU6050 posture & movement status',
           ),
           const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 600 ? 4 : 2;
-              return GridView.count(
-                crossAxisCount: cols,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: cols == 4 ? 1.25 : 1.4,
-                children: [
-                  OrientationCard(
-                    title: 'Head Position',
-                    status: reading?.displayHeadPosition ?? 'Unknown',
-                    icon: Icons.height_rounded,
-                    detailText: reading?.imu.relPitch != null
-                        ? 'Rel Tilt: ${reading!.imu.relPitch!.toStringAsFixed(1)}°'
-                        : null,
-                  ),
-                  OrientationCard(
-                    title: 'Side Tilt',
-                    status: reading?.displaySideTilt ?? 'Unknown',
-                    icon: Icons.screen_rotation_alt_rounded,
-                    detailText: reading?.imu.relRoll != null
-                        ? 'Lateral: ${reading!.imu.relRoll!.toStringAsFixed(1)}°'
-                        : null,
-                  ),
-                  OrientationCard(
-                    title: 'Head Turning',
-                    status: reading?.displayHeadTurning ?? 'Unknown',
-                    icon: Icons.sync_rounded,
-                    detailText: reading?.imu.gz != null
-                        ? 'Rate: ${reading!.imu.gz!.toStringAsFixed(2)} rad/s'
-                        : null,
-                  ),
-                  OrientationCard(
-                    title: 'Movement',
-                    status: reading?.displayMovementStatus ?? 'Unknown',
-                    icon: Icons.directions_run_rounded,
-                    detailText: 'Kinematic state',
-                  ),
-                ],
-              );
-            },
+          ResponsiveCardGrid(
+            children: [
+              OrientationCard(
+                title: 'Head Position',
+                status: reading?.displayHeadPosition ?? 'Unknown',
+                icon: Icons.height_rounded,
+                detailText: reading?.imu.relPitch != null
+                    ? 'Rel Tilt: ${reading!.imu.relPitch!.toStringAsFixed(1)}°'
+                    : null,
+              ),
+              OrientationCard(
+                title: 'Side Tilt',
+                status: reading?.displaySideTilt ?? 'Unknown',
+                icon: Icons.screen_rotation_alt_rounded,
+                detailText: reading?.imu.relRoll != null
+                    ? 'Lateral: ${reading!.imu.relRoll!.toStringAsFixed(1)}°'
+                    : null,
+              ),
+              OrientationCard(
+                title: 'Head Turning',
+                status: reading?.displayHeadTurning ?? 'Unknown',
+                icon: Icons.sync_rounded,
+                detailText: reading?.imu.gz != null
+                    ? 'Rate: ${reading!.imu.gz!.toStringAsFixed(2)} rad/s'
+                    : null,
+              ),
+              OrientationCard(
+                title: 'Movement',
+                status: reading?.displayMovementStatus ?? 'Unknown',
+                icon: Icons.directions_run_rounded,
+                detailText: 'Kinematic state',
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           const Text(

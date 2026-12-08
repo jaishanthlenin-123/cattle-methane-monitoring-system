@@ -13,6 +13,7 @@ import 'package:cattle_monitor/services/firebase_service.dart';
 import 'package:cattle_monitor/services/telemetry_provider.dart';
 import 'package:cattle_monitor/theme/app_theme.dart';
 import 'package:cattle_monitor/utils/timestamp_utils.dart';
+import 'package:cattle_monitor/widgets/forge_brand_badge.dart';
 import 'package:cattle_monitor/widgets/telemetry_trend_chart.dart';
 
 void main() {
@@ -411,6 +412,113 @@ void main() {
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(find.text('Export Loaded History (2 rows)'), findsOneWidget);
+
+    provider.dispose();
+  });
+
+  testWidgets('Home and Cow Details card grids do not overflow on narrow scaled phones',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(340, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = TelemetryProvider(autoConnect: false);
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final reading = SensorReading.fromMap({
+      'device_id': 'cow_014',
+      'timestamp': nowSec - 2,
+      'time_synced': true,
+      'temperature': 24.5,
+      'humidity': 60,
+      'mq4_adc': 241,
+      'mq4_voltage': 0.312,
+      'methane_ppm': 53.5,
+      'battery_pct': 95,
+      'battery_v': 12.24,
+      'cow_head_position': 'Head Level',
+      'cow_side_tilt': 'Level',
+      'cow_head_turning': 'Facing Forward',
+      'cow_movement_status': 'Stationary',
+      'imu': {'rel_pitch': 1.2, 'rel_roll': -0.8, 'gz': 0.01, 'az': 9.81},
+    });
+    provider.upsertDeviceData(
+      deviceId: 'cow_014',
+      reading: reading,
+      history: [reading],
+      calibrationState: const CalibrationState(
+        imuCalibrated: true,
+        refCalibrated: true,
+        status: 'Calibrated',
+        refPitch: 0.5,
+        refRoll: 0.0,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TelemetryProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.35),
+            ),
+            child: child!,
+          ),
+          home: const MainShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PartnerLogosBadge), findsOneWidget);
+
+    final homeScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('53.5'),
+      200,
+      scrollable: homeScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('24.5'), findsOneWidget);
+    expect(find.text('53.5'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Movement'),
+      200,
+      scrollable: homeScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Movement'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Active Device: cow_014'),
+      -200,
+      scrollable: homeScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Active Device: cow_014'));
+    await tester.pumpAndSettle();
+    expect(find.text('Device: cow_014'), findsOneWidget);
+    expect(find.byType(PartnerLogosBadge), findsOneWidget);
+
+    final detailsScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('DHT11 Ambient'),
+      200,
+      scrollable: detailsScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('DHT11 Ambient'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Movement'),
+      200,
+      scrollable: detailsScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Movement'), findsOneWidget);
 
     provider.dispose();
   });

@@ -61,6 +61,35 @@ body {
     gap: 10px;
     flex-wrap: wrap;
 }
+.brand-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.brand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 3px 6px;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+.brand-badge.square {
+    width: 36px;
+    padding: 3px;
+}
+.brand-badge img {
+    height: 100%;
+    width: auto;
+    max-width: 90px;
+    object-fit: contain;
+    display: block;
+    border-radius: 5px;
+}
 .pill {
     display: inline-flex;
     align-items: center;
@@ -235,6 +264,14 @@ select {
             <span id="userBadge" class="pill hidden">Signed out</span>
             <span id="roleBadge" class="pill hidden">Role: --</span>
             <button type="button" id="signOutBtn" class="btn btn-ghost hidden">Sign Out</button>
+            <div class="brand-badges">
+                <span class="brand-badge square" title="FORGE">
+                    <img src="../assets/forge-logo.jpg" alt="FORGE logo">
+                </span>
+                <span class="brand-badge" title="Microcosm">
+                    <img src="../assets/microcosm-logo.png" alt="Microcosm logo">
+                </span>
+            </div>
         </div>
     </div>
 

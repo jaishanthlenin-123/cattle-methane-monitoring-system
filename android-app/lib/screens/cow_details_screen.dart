@@ -7,7 +7,9 @@ import '../services/telemetry_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/timestamp_utils.dart';
 import '../widgets/empty_state_card.dart';
+import '../widgets/forge_brand_badge.dart';
 import '../widgets/orientation_card.dart';
+import '../widgets/responsive_card_grid.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sensor_card.dart';
 import '../widgets/status_badge.dart';
@@ -45,6 +47,12 @@ class CowDetailsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text('Device: $deviceId'),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: Center(child: PartnerLogosBadge()),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         color: AppTheme.primaryGreen,
@@ -113,116 +121,94 @@ class CowDetailsScreen extends StatelessWidget {
             const SizedBox(height: 16),
             const SectionHeader(title: 'Live Sensor Readings'),
             const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cols = constraints.maxWidth >= 600 ? 4 : 2;
-                return GridView.count(
-                  crossAxisCount: cols,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: cols == 4 ? 1.2 : 1.32,
-                  children: [
-                    SensorCard(
-                      label: 'Temperature',
-                      value: reading?.temperature != null
-                          ? reading!.temperature!.toStringAsFixed(1)
-                          : 'N/A',
-                      unit: '°C',
-                      icon: Icons.thermostat_rounded,
-                      accentColor: AppTheme.statusStale,
-                      subtitle: 'DHT11 Ambient',
-                    ),
-                    SensorCard(
-                      label: 'Humidity',
-                      value: reading?.humidity != null
-                          ? reading!.humidity!.toStringAsFixed(0)
-                          : 'N/A',
-                      unit: '%',
-                      icon: Icons.water_drop_outlined,
-                      accentColor: AppTheme.statusInfo,
-                      subtitle: 'Relative Humidity',
-                    ),
-                    SensorCard(
-                      label: 'MQ-4 Response',
-                      value: reading?.methanePpm != null
-                          ? reading!.methanePpm!.toStringAsFixed(1)
-                          : (reading?.mq4Voltage != null
-                              ? reading!.mq4Voltage!.toStringAsFixed(3)
-                              : 'N/A'),
-                      unit: reading?.methanePpm != null
-                          ? 'PPM*'
-                          : (reading?.mq4Voltage != null ? 'V' : null),
-                      icon: Icons.air_rounded,
-                      accentColor: AppTheme.primaryGreen,
-                      subtitle: reading?.mq4Adc != null
-                          ? 'ADC ${reading!.mq4Adc} • ${reading.mq4Voltage?.toStringAsFixed(3) ?? 'N/A'} V'
-                          : 'Uncalibrated response',
-                    ),
-                    SensorCard(
-                      label: 'Battery',
-                      value: reading?.batteryPct != null
-                          ? reading!.batteryPct!.toStringAsFixed(0)
-                          : 'N/A',
-                      unit: '%',
-                      icon: Icons.battery_std_rounded,
-                      accentColor: AppTheme.statusLive,
-                      subtitle: reading?.batteryV != null
-                          ? '${reading!.batteryV!.toStringAsFixed(2)} V'
-                          : '3S Li-ion Pack',
-                    ),
-                  ],
-                );
-              },
+            ResponsiveCardGrid(
+              children: [
+                SensorCard(
+                  label: 'Temperature',
+                  value: reading?.temperature != null
+                      ? reading!.temperature!.toStringAsFixed(1)
+                      : 'N/A',
+                  unit: '°C',
+                  icon: Icons.thermostat_rounded,
+                  accentColor: AppTheme.statusStale,
+                  subtitle: 'DHT11 Ambient',
+                ),
+                SensorCard(
+                  label: 'Humidity',
+                  value: reading?.humidity != null
+                      ? reading!.humidity!.toStringAsFixed(0)
+                      : 'N/A',
+                  unit: '%',
+                  icon: Icons.water_drop_outlined,
+                  accentColor: AppTheme.statusInfo,
+                  subtitle: 'Relative Humidity',
+                ),
+                SensorCard(
+                  label: 'MQ-4 Response',
+                  value: reading?.methanePpm != null
+                      ? reading!.methanePpm!.toStringAsFixed(1)
+                      : (reading?.mq4Voltage != null
+                          ? reading!.mq4Voltage!.toStringAsFixed(3)
+                          : 'N/A'),
+                  unit: reading?.methanePpm != null
+                      ? 'PPM*'
+                      : (reading?.mq4Voltage != null ? 'V' : null),
+                  icon: Icons.air_rounded,
+                  accentColor: AppTheme.primaryGreen,
+                  subtitle: reading?.mq4Adc != null
+                      ? 'ADC ${reading!.mq4Adc} • ${reading.mq4Voltage?.toStringAsFixed(3) ?? 'N/A'} V'
+                      : 'Uncalibrated response',
+                ),
+                SensorCard(
+                  label: 'Battery',
+                  value: reading?.batteryPct != null
+                      ? reading!.batteryPct!.toStringAsFixed(0)
+                      : 'N/A',
+                  unit: '%',
+                  icon: Icons.battery_std_rounded,
+                  accentColor: AppTheme.statusLive,
+                  subtitle: reading?.batteryV != null
+                      ? '${reading!.batteryV!.toStringAsFixed(2)} V'
+                      : '3S Li-ion Pack',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             const SectionHeader(title: 'Orientation & Movement'),
             const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cols = constraints.maxWidth >= 600 ? 4 : 2;
-                return GridView.count(
-                  crossAxisCount: cols,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: cols == 4 ? 1.25 : 1.4,
-                  children: [
-                    OrientationCard(
-                      title: 'Head Position',
-                      status: reading?.displayHeadPosition ?? 'Unknown',
-                      icon: Icons.height_rounded,
-                      detailText: reading?.imu.relPitch != null
-                          ? 'Rel Tilt: ${reading!.imu.relPitch!.toStringAsFixed(1)}°'
-                          : null,
-                    ),
-                    OrientationCard(
-                      title: 'Side Tilt',
-                      status: reading?.displaySideTilt ?? 'Unknown',
-                      icon: Icons.screen_rotation_alt_rounded,
-                      detailText: reading?.imu.relRoll != null
-                          ? 'Lateral: ${reading!.imu.relRoll!.toStringAsFixed(1)}°'
-                          : null,
-                    ),
-                    OrientationCard(
-                      title: 'Head Turning',
-                      status: reading?.displayHeadTurning ?? 'Unknown',
-                      icon: Icons.sync_rounded,
-                      detailText: reading?.imu.gz != null
-                          ? 'Yaw Rate: ${reading!.imu.gz!.toStringAsFixed(2)} rad/s'
-                          : null,
-                    ),
-                    OrientationCard(
-                      title: 'Movement',
-                      status: reading?.displayMovementStatus ?? 'Unknown',
-                      icon: Icons.directions_run_rounded,
-                      detailText: 'Kinematic state',
-                    ),
-                  ],
-                );
-              },
+            ResponsiveCardGrid(
+              children: [
+                OrientationCard(
+                  title: 'Head Position',
+                  status: reading?.displayHeadPosition ?? 'Unknown',
+                  icon: Icons.height_rounded,
+                  detailText: reading?.imu.relPitch != null
+                      ? 'Rel Tilt: ${reading!.imu.relPitch!.toStringAsFixed(1)}°'
+                      : null,
+                ),
+                OrientationCard(
+                  title: 'Side Tilt',
+                  status: reading?.displaySideTilt ?? 'Unknown',
+                  icon: Icons.screen_rotation_alt_rounded,
+                  detailText: reading?.imu.relRoll != null
+                      ? 'Lateral: ${reading!.imu.relRoll!.toStringAsFixed(1)}°'
+                      : null,
+                ),
+                OrientationCard(
+                  title: 'Head Turning',
+                  status: reading?.displayHeadTurning ?? 'Unknown',
+                  icon: Icons.sync_rounded,
+                  detailText: reading?.imu.gz != null
+                      ? 'Yaw Rate: ${reading!.imu.gz!.toStringAsFixed(2)} rad/s'
+                      : null,
+                ),
+                OrientationCard(
+                  title: 'Movement',
+                  status: reading?.displayMovementStatus ?? 'Unknown',
+                  icon: Icons.directions_run_rounded,
+                  detailText: 'Kinematic state',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             const SectionHeader(
@@ -233,34 +219,39 @@ class CowDetailsScreen extends StatelessWidget {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _DiagnosticStat(
-                      label: 'Rel Pitch',
-                      value: reading?.imu.relPitch != null
-                          ? '${reading!.imu.relPitch!.toStringAsFixed(1)}°'
-                          : 'N/A',
-                    ),
-                    _DiagnosticStat(
-                      label: 'Rel Roll',
-                      value: reading?.imu.relRoll != null
-                          ? '${reading!.imu.relRoll!.toStringAsFixed(1)}°'
-                          : 'N/A',
-                    ),
-                    _DiagnosticStat(
-                      label: 'Abs Yaw',
-                      value: reading?.imu.yaw != null
-                          ? '${reading!.imu.yaw!.toStringAsFixed(1)}°'
-                          : 'N/A',
-                    ),
-                    _DiagnosticStat(
-                      label: 'Accel Z',
-                      value: reading?.imu.az != null
-                          ? reading!.imu.az!.toStringAsFixed(2)
-                          : 'N/A',
-                    ),
-                  ],
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 16,
+                    runSpacing: 10,
+                    children: [
+                      _DiagnosticStat(
+                        label: 'Rel Pitch',
+                        value: reading?.imu.relPitch != null
+                            ? '${reading!.imu.relPitch!.toStringAsFixed(1)}°'
+                            : 'N/A',
+                      ),
+                      _DiagnosticStat(
+                        label: 'Rel Roll',
+                        value: reading?.imu.relRoll != null
+                            ? '${reading!.imu.relRoll!.toStringAsFixed(1)}°'
+                            : 'N/A',
+                      ),
+                      _DiagnosticStat(
+                        label: 'Abs Yaw',
+                        value: reading?.imu.yaw != null
+                            ? '${reading!.imu.yaw!.toStringAsFixed(1)}°'
+                            : 'N/A',
+                      ),
+                      _DiagnosticStat(
+                        label: 'Accel Z',
+                        value: reading?.imu.az != null
+                            ? reading!.imu.az!.toStringAsFixed(2)
+                            : 'N/A',
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

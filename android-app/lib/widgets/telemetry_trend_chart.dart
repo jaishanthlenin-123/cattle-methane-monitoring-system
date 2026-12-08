@@ -119,27 +119,32 @@ class TelemetryTrendChart extends StatelessWidget {
               pointCount: points.length,
             ),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _StatChip(
-                  label: 'Latest',
-                  value: '${latestY.toStringAsFixed(decimals)} $unit',
-                  highlightColor: lineColor,
-                ),
-                _StatChip(
-                  label: 'Min',
-                  value: minY.toStringAsFixed(decimals),
-                ),
-                _StatChip(
-                  label: 'Avg',
-                  value: avgY.toStringAsFixed(decimals),
-                ),
-                _StatChip(
-                  label: 'Max',
-                  value: maxY.toStringAsFixed(decimals),
-                ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  _StatChip(
+                    label: 'Latest',
+                    value: '${latestY.toStringAsFixed(decimals)} $unit',
+                    highlightColor: lineColor,
+                  ),
+                  _StatChip(
+                    label: 'Min',
+                    value: minY.toStringAsFixed(decimals),
+                  ),
+                  _StatChip(
+                    label: 'Avg',
+                    value: avgY.toStringAsFixed(decimals),
+                  ),
+                  _StatChip(
+                    label: 'Max',
+                    value: maxY.toStringAsFixed(decimals),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             SizedBox(
