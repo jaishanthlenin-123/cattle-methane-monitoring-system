@@ -1,5 +1,7 @@
 # Cattle Monitor Android App (Flutter)
 
+**Status: Android App – Functional** *(verified via automated tests, debug/release APK builds, and physical developer testing; not published on Google Play Store)*
+
 Android mobile companion application for the **Wearable Methane Monitoring System for Livestock** (`E:\cattle`), connected directly to the existing `cattle-moniter` Firebase Realtime Database and Firebase Authentication backend used by the ESP32 firmware and web dashboard.
 
 ## Features Implemented
@@ -57,17 +59,18 @@ android-app/
   - `android/app/google-services.json` (download via `firebase apps:sdkconfig ANDROID <appId> --project cattle-moniter`)
   - `lib/firebase_options.dart` (generate via FlutterFire or copy from `lib/firebase_options.example.dart`)
 
-### Verify & Run
+### Verify, Run & Build APK
 
 ```powershell
 cd android-app
 flutter pub get
 flutter analyze
 flutter test
+flutter run
 flutter build apk --debug
 ```
 
-To build a release APK (configure Android release signing in `android/key.properties` before distributing):
+To build a release APK (configure Android release signing in `android/key.properties` before external distribution):
 
 ```powershell
 flutter build apk --release

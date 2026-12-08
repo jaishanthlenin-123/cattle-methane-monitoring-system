@@ -336,21 +336,70 @@ cattle-methane-monitoring-system/
 
 ## Android Application
 
-**🚧 Android App: In Development**
+**Android App – Functional**
 
-The Cattle Monitor Android application is being developed using Flutter and Dart. The initial application implementation is complete, and automated tests and debug/release APK builds have passed. Physical-device testing, live Firebase telemetry verification and ESP32 integration validation are still pending.
+The Cattle Monitor Android application is built using Flutter and Dart. The application is functional, with its core screens, navigation, telemetry interface, analytics, data export and calibration interface implemented. Automated tests have passed, and both debug and release APK builds have completed successfully.
 
-- **Technology:** Flutter and Dart (`firebase_core`, `firebase_database`, `firebase_auth`, `fl_chart`, `provider`, `csv`, `share_plus`)
-- **App Source Directory:** [`android-app/`](android-app/) (see [`android-app/README.md`](android-app/README.md) for local Firebase setup and build steps)
-- **Implemented Screens & Features:**
-  - **Home Dashboard:** Live herd overview (total/online/offline devices), temperature, humidity, MQ-4 reading, battery status, and 4 cow head orientation cards with `N/A` / `Unknown` fallbacks
-  - **Cattle Devices & Cow Details:** Device discovery (`/registered_devices`, `/user_devices`, public device probing), connectivity freshness badges (`Live` / `Stale` / `Offline`), IMU diagnostics, and recent history archive
-  - **Analytics (`fl_chart`):** Interactive MQ-4 gas-response, temperature, and humidity trend charts with IST session filters
-  - **Data Export:** 24-column UTF-8 BOM CSV export matching the dashboard format (`timestamp` + `timestamp_ist`) via Android Share Sheet
-  - **Role-Gated IMU Calibration:** Firebase Email/Password sign-in, live `calibration_status` display, and confirmation-gated `calibrate_imu`, `calibrate_reference`, `set_axes`, and `reset_calibration` command dispatch
-- **Automated Testing Status:** `9/9` unit and widget tests passed (`flutter analyze` passed with zero issues; `flutter test` passed 9/9)
-- **Build Status:** Debug and release APK compilation successful (`flutter build apk --debug` and `flutter build apk --release`)
-- **Remaining Work:** Physical Android device testing, live end-to-end Firebase telemetry verification, and live ESP32 hardware calibration validation
+- **Framework & Language:** Flutter / Dart (`pubspec.yaml` Dart SDK `^3.14.2`)
+- **App Source Directory:** [`android-app/`](android-app/) (detailed guide in [`android-app/README.md`](android-app/README.md))
+- **Verification & Build Summary:**
+  - **Automated tests:** `9/9` passed (`flutter test`)
+  - **Static analysis:** No issues found (`flutter analyze`)
+  - **Debug APK:** Successfully built (`flutter build apk --debug`)
+  - **Release APK:** Successfully built (`flutter build apk --release`)
+  - **Physical app testing:** Confirmed functional by the project developer *(local installation/testing only; not published on Google Play Store)*
+
+### Technology Stack
+
+- **UI & State:** Flutter Material 3, `material_ui`, `provider` (`ChangeNotifier` telemetry store)
+- **Firebase Integration:** `firebase_core`, `firebase_database`, `firebase_auth` connected to `cattle-moniter` RTDB (`https://cattle-moniter-default-rtdb.asia-southeast1.firebasedatabase.app`)
+- **Charts, Dates & Export:** `fl_chart`, `intl` (IST formatting & freshness windows), `csv`, `path_provider`, `share_plus`
+
+### Implemented Features
+
+- **Home Dashboard & Live Telemetry Monitoring:** Herd overview (`Total Devices`, `Online`, `Offline` counts), active device selector, DHT11 temperature & humidity, MQ-4 response (`PPM*` / `V` / `ADC`), 3S battery percentage & voltage, and IST update timestamps (`N/A` / `Unknown` shown cleanly when unavailable).
+- **Device Orientation Information:** Four live posture/kinematic cards (`Head Position`, `Side Tilt`, `Head Turning`, `Movement`) displaying relative pitch, relative roll, yaw rate (`gz`), and movement state.
+- **Device Listing & Individual Cow Details:** Discovers cattle devices from `/registered_devices` (admin), `/user_devices/<uid>` (researcher), or public probing (`cow_014`), shows connectivity freshness badges (`Live` / `Stale` / `Offline`), NTP vs. uptime clock status, IMU diagnostics (`Rel Pitch`, `Rel Roll`, `Abs Yaw`, `Accel Z`), and the latest 20 historical rows.
+- **Historical Analytics & Trend Charts:** Interactive `fl_chart` line charts for MQ-4 response, temperature (°C), and humidity (%) with min/avg/max/latest metrics, touch tooltips in IST, time-of-day filters (`All`, `Morning`, `Lunch`, `Dinner`), sample windows (`Latest 30`, `Latest 60`, `All`), and on-demand full-archive loading.
+- **CSV Data Export:** Generates UTF-8 BOM 24-column CSV datasets (raw Unix `timestamp` and formatted `timestamp_ist` matching the web dashboard schema) for either loaded rows or the complete Firebase history, shared via the Android Share Sheet.
+- **Calibration Interface & Firebase Integration:** Displays live `/devices/<id>/calibration_status`, includes a Firebase Email/Password sign-in sheet (`Researcher` / `Admin`), and provides confirmation-gated dispatch (`calibrate_imu`, `calibrate_reference`, `set_axes` axis polarity toggles, `reset_calibration`) to `/devices/<id>/calibration_command` with live pending/completed/rejected feedback.
+
+### Android Project Folder Structure
+
+```text
+android-app/
+├── README.md
+├── pubspec.yaml
+├── analysis_options.yaml
+├── android/                        # Android Gradle config, AndroidManifest, resources (google-services.json gitignored)
+├── lib/
+│   ├── main.dart                   # App entrypoint & MultiProvider root
+│   ├── firebase_options.example.dart # Template for local FirebaseOptions (firebase_options.dart gitignored)
+│   ├── firebase/
+│   │   └── firebase_paths.dart     # Verified RTDB URL and node paths
+│   ├── models/                     # SensorReading, ImuData, CattleDevice, CalibrationState, CalibrationCommand
+│   ├── services/                   # FirebaseService, TelemetryProvider, CsvExportService
+│   ├── screens/                    # Home, Devices, Details, Analytics, Export, Calibration, MainShell
+│   ├── widgets/                    # SensorCard, OrientationCard, StatusBadge, TelemetryTrendChart, AuthSheet
+│   ├── theme/                      # Material 3 agricultural IoT theme
+│   └── utils/                      # IST timestamp conversion & staleness logic
+└── test/
+    └── widget_test.dart            # 9 unit & widget tests
+```
+
+### Setup, Run, Test & APK Build
+
+**Prerequisites:** Flutter SDK (tested with `3.50.2` / Dart `3.14.2`), Android SDK & JDK 17, and local gitignored Firebase config files (`android-app/android/app/google-services.json` and `android-app/lib/firebase_options.dart` copied/generated from `android-app/lib/firebase_options.example.dart`).
+
+```powershell
+cd android-app
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+flutter build apk --debug
+flutter build apk --release
+```
 
 ---
 
