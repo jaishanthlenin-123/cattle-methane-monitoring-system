@@ -48,19 +48,19 @@ The intended experimental workflow collects structured sensor readings **before 
 
 Every feature listed below is implemented directly in [firmware/main/main.ino](firmware/main/main.ino) and [dashboard/index.html](dashboard/index.html):
 
-- **ESP32 Sensor Data Acquisition:** Continuous sampling of MQ-4 (`1 s`), DHT11 (`3 s`), MPU6050 (`~20 Hz`), and 3S Li-ion battery divider (`5 s`).
+- **ESP32 Sensor Data Acquisition:** Coherent non-blocking sampling every **1.5 seconds (`1500 ms`)** for MQ-4, DHT11, and 3S Li-ion battery divider, paired with a continuous `~20 Hz` MPU6050 complementary filter (`50 ms`).
 - **MQ-4 Gas Sensor Telemetry:** Averages 20 ADC samples (`analogRead` and `analogReadMilliVolts`), logs digital comparator state (`DO`), and calculates a preliminary power-law PPM estimate.
 - **Temperature & Humidity Monitoring:** Ambient microclimate logging via DHT11.
 - **MPU6050 Cow Head Orientation Monitoring:** 20 Hz complementary filter (`alpha = 0.95`) with hysteresis classification into **Head Position** (`Head Up` / `Head Level` / `Head Down`), **Side Tilt** (`Tilted Left` / `Level` / `Tilted Right`), **Head Turning** (`Turning Left` / `Facing Forward` / `Turning Right`), and **Movement** (`Moving` / `Stationary`), falling back cleanly to `Unknown` when IMU data is missing.
 - **Two-Stage MPU6050 Calibration (NVS Persistent):**
   - **Stage 1:** 1,000-sample stationary gyroscope bias removal and gravity-preserving accelerometer calibration with automatic motion rejection.
   - **Stage 2:** Muzzle neutral-head reference capture (`refPitch`, `refRoll`) saved in ESP32 NVS (`Preferences`) so offsets persist across reboots.
-- **Remote & Local Calibration Controls:** Trigger calibration from the cloud web dashboard (via Firebase `calibration_command`), the ESP32 local portal (`http://192.168.4.1` or `http://cattle-monitor.local`), or USB Serial (`115200` baud).
+- **Remote & Local Calibration Controls:** Trigger calibration from the protected management portal (`/admin/` via Firebase `calibration_command` using Email/Password auth), the ESP32 local portal (`http://192.168.4.1` or `http://cattle-monitor.local`), or USB Serial (`115200` baud). Public visitors on `/` see live `calibration_status` read-only.
 - **Always-On ESP32 Access Point & Captive Portal:** Runs in `WIFI_AP_STA` mode (`CattleMonitor_Setup` at `192.168.4.1` with `DNSServer` captive portal and HTTP JSON `/api/telemetry`), allowing direct phone onboarding, live sensor viewing, and Wi-Fi scanning/saving even when no router or internet is available.
-- **Auto-Reconnect & Firebase RTDB Integration:** Pushes live snapshots (`/devices/<id>/current`) and time-series history (`/devices/<id>/history`) every **5 seconds** over HTTPS, with automatic 30-second background Wi-Fi reconnection.
-- **LittleFS Offline Data Buffering:** Queues unsent telemetry as JSON Lines in `/buffer.jsonl` (up to `1,000` readings) and drains buffered entries to Firebase `/history` once connectivity returns.
+- **Auto-Reconnect & Firebase RTDB Integration:** Dedicated background uploader task pushes live snapshots (`/devices/<id>/current`) and time-series history (`/devices/<id>/history`) every **1.5 seconds (`1500 ms`)** over persistent TLS HTTPS (`GOOGLE_TRUST_ROOT_CA`), with non-blocking `1500 ms` sensor sampling and automatic 30-second background Wi-Fi reconnection.
+- **LittleFS Offline Data Buffering:** Segmented JSONL FIFO queue (`/buf_*.jsonl` chunks + `/buffer.meta`, with automatic legacy `/buffer.jsonl` drain) storing up to **`3,000` readings** (**~75 minutes** offline at `1.5 s`), draining chronologically to Firebase `/history` on reconnect and preserving oldest unsent records on full.
 - **Multilingual Live Web Dashboard:** Built with **Researcher Dashboard** (8-card Live Readings grid, Cow Head Orientation panel with Artificial Horizon tilt visualizer, Chart.js history plots, Methane Alert modal, AI Health follow-up listener) and **Farmer View**, translated across **English**, **Tamil**, and **Hindi**.
-- **CSV / Excel Data Export:** One-click UTF-8 BOM CSV downloads (`Last 60 Readings` and `Complete History`) with 24 columns including IST timestamps (`DD-MM-YYYY HH:MM:SS AM/PM`) and orientation labels.
+- **CSV / Excel Data Export:** One-click UTF-8 BOM CSV downloads (`Last 60 Readings` and `Complete History`) with 9 monitoring columns including IST timestamps (`timestamp_ist`, `DD-MM-YYYY HH:MM:SS AM/PM`), gas/microclimate values, and orientation labels.
 
 ---
 
@@ -92,17 +92,17 @@ Shows the **Sensor Charts** section with four multi-point time-series plots trac
 
 ```mermaid
 flowchart LR
-    S["Sensors: MQ-4 + DHT11 + MPU6050 + 3S Battery"] --> ESP["ESP32 DevKit V1<br/>(20 Hz Filter + NVS Cal)"]
-    ESP -->|"Every 5s (Wi-Fi Online)"| WIFI["Wi-Fi Router / Phone Hotspot"]
-    ESP -->|"Every 5s (Offline / Failed Push)"| LFS["LittleFS /buffer.jsonl<br/>(Max 1,000 JSONL Records)"]
-    LFS -->|"Auto-Drain (3 records/loop on reconnect)"| WIFI
+    S["Sensors: MQ-4 + DHT11 + MPU6050 + 3S Battery"] --> ESP["ESP32 DevKit V1<br/>(1.5s Sampling + 20 Hz Filter + NVS Cal)"]
+    ESP -->|"Every 1.5s (Wi-Fi Online)"| WIFI["Wi-Fi Router / Phone Hotspot"]
+    ESP -->|"Every 1.5s (Offline / Failed Push)"| LFS["LittleFS Segmented JSONL FIFO<br/>(Max 3,000 Records / 75 min)"]
+    LFS -->|"Auto-Drain (4 records/cycle on reconnect)"| WIFI
     ESP <-->|"Always-On SoftAP (192.168.4.1)<br/>Captive Portal + Local UI"| PHONE["Local Phone / Laptop Browser"]
     WIFI <-->|"HTTPS REST PUT/POST/GET"| RTDB["Firebase Realtime Database<br/>(/current, /history, /calibration_*)"]
     RTDB <-->|"Real-time onValue + Commands"| DASH["Web Dashboard<br/>(Firebase Hosting)"]
 ```
 
-- When **Wi-Fi is connected**, the ESP32 syncs NTP time, pushes telemetry to `/devices/<DEVICE_ID>/current` and `/devices/<DEVICE_ID>/history` every 5 seconds, and drains any queued `/buffer.jsonl` records.
-- When **Wi-Fi is unavailable**, the ESP32 continues reading sensors, buffers each 5-second JSON record to LittleFS `/buffer.jsonl`, retries the saved Wi-Fi network in the background every 30 seconds, and keeps its SoftAP web server (`http://192.168.4.1`) accessible locally.
+- When **Wi-Fi is connected**, the ESP32 syncs NTP time, pushes telemetry to `/devices/<DEVICE_ID>/current` and `/devices/<DEVICE_ID>/history` every **1.5 seconds (`1500 ms`)** via its dedicated background Core 0 worker task, and drains queued LittleFS records chronologically.
+- When **Wi-Fi is unavailable**, the ESP32 continues reading sensors every **1.5 seconds** on Core 1 without blocking, buffers each JSON record to LittleFS up to `3,000` entries (~75 minutes offline), retries the saved Wi-Fi network in the background every 30 seconds, and keeps its SoftAP web server (`http://192.168.4.1`) accessible locally.
 
 For deeper architectural details, see [docs/architecture.md](docs/architecture.md).
 
@@ -159,14 +159,14 @@ See [docs/software.md](docs/software.md) for module-by-module implementation det
 2. Install the required libraries via **Library Manager**:
    - `Adafruit MPU6050`, `Adafruit Unified Sensor`, `DHT sensor library`, and `ArduinoJson` (v7+).
 3. Open [`firmware/main/main.ino`](firmware/main/main.ino) in Arduino IDE *(the parent folder must remain named `main` to match `main.ino`)*.
-4. Review configuration constants in `firmware/main/main.ino` (see [`firmware/main/config.example.h`](firmware/main/config.example.h) for placeholder examples):
-   - Set `FIREBASE_HOST` to your project's RTDB hostname (e.g., `your-project-id-default-rtdb.<region>.firebasedatabase.app`).
-   - Set `FIREBASE_AUTH` if using a legacy database secret / auth token (do **not** commit real secrets to Git).
-   - Set `DEVICE_ID` (default `"cow_014"`).
-5. Select **Board:** `DOIT ESP32 DEVKIT V1` (or `ESP32 Dev Module`) with a partition scheme that includes **LittleFS / SPIFFS** (e.g., *Default 4MB with spiffs*).
-6. Select the ESP32 **COM Port** and click **Upload**.
-7. Open **Serial Monitor** (`115200` baud) to confirm LittleFS mount, NVS calibration load, MPU6050 detection, and SoftAP startup (`192.168.4.1`).
-8. Connect your phone/laptop to Wi-Fi **`CattleMonitor_Setup`**, open `http://192.168.4.1`, scan/select your Wi-Fi or personal hotspot, enter the password, and click **Save & Connect WiFi**. Credentials persist in ESP32 NVS across reboots.
+4. Create a gitignored `firmware/main/secrets.h` file using [`firmware/main/config.example.h`](firmware/main/config.example.h) as a template (do **not** commit real secrets to Git):
+   - Set `FIREBASE_API_KEY` (the ESP32-dedicated API key restricted to Identity Toolkit & Token Service APIs), `DEVICE_AUTH_EMAIL`, and `DEVICE_AUTH_PASSWORD`.
+   - Optionally set `AP_PASSWORD` (`>= 8` characters) to enable WPA2 protection on the `CattleMonitor_Setup` local configuration AP (leave empty/placeholder for open local AP).
+   - Review `FIREBASE_HOST` and `DEVICE_ID` (default `"cow_014"`) in `firmware/main/main.ino`.
+5. Select **Board:** `ESP32 Dev Module` (`esp32:esp32:esp32`, used for `DOIT ESP32 DEVKIT V1` hardware so partition menus are exposed) with **Partition Scheme:** **`No OTA (2MB APP/2MB SPIFFS)`** (`no_ota.csv`, `0x1E0000` = `1.875 MiB` LittleFS). *(Note: `DOIT ESP32 DEVKIT V1` defaults to `Default 4MB with spiffs` `1.375 MiB`, which cannot hold all `3,000` JSONL readings requiring ~`1.42–1.54 MiB`.)*
+6. Click **Verify / Compile** (`Ctrl+R`) and then **Upload** (`Ctrl+U`) over the ESP32 **COM Port**.
+7. Open **Serial Monitor** (`115200` baud) to confirm LittleFS mount, NVS calibration load, MPU6050 detection, SoftAP startup (`192.168.4.1`), NTP sync, and Firebase device authentication (`HTTP 200` pushes).
+8. Connect your phone/laptop to Wi-Fi **`CattleMonitor_Setup`** (using `AP_PASSWORD` if configured), open `http://192.168.4.1`, scan/select your Wi-Fi or personal hotspot, enter the password, and click **Save & Connect WiFi**. Credentials persist in ESP32 NVS across reboots.
 
 ---
 
@@ -174,12 +174,19 @@ See [docs/software.md](docs/software.md) for module-by-module implementation det
 
 1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/).
 2. Enable **Realtime Database** (this project uses region `asia-southeast1`).
-3. **Configure Security Rules:** Never deploy public `.read: true` / `.write: true` rules in production. Review [`firebase/database.rules.json`](firebase/database.rules.json) and configure authentication (e.g., Firebase Anonymous/Email Auth for the dashboard and device tokens/auth for ESP32) so devices can only write to their own `/devices/<DEVICE_ID>` path.
+3. **Configure Authentication, API Keys & Security Rules (Spark Free Plan):**
+   - Enable **Email/Password** under **Firebase Console → Authentication → Sign-in method**.
+   - Create separate Email/Password accounts for Administrator(s), Researcher(s), and each ESP32 device (e.g., `cow_014@devices.cattle-monitor.internal`).
+   - Seed `/user_roles/{admin_uid}: "admin"`, `/registered_devices/cow_014`, `/device_uids/{device_uid}: "cow_014"`, and researcher assignments (`/device_access` + `/user_devices`).
+   - In **Google Cloud Console → APIs & Services → Credentials**, restrict the browser Web API key by **HTTP referrers** (`https://cattle-moniter.web.app/*`, `https://cattle-moniter.firebaseapp.com/*`) + required Web SDK APIs, and create a separate ESP32 API key restricted strictly to **Identity Toolkit API** and **Token Service API** (without HTTP referrer restrictions).
+   - Never deploy public `.read: true` / `.write: true` rules in production. Test [`firebase/database.rules.json`](firebase/database.rules.json) with the Firebase Local Emulator Suite (`firebase emulators:exec --only auth,database ...`) before deploying.
 4. **Configure Local Firebase CLI Binding:**
    Copy [`firebase/.firebaserc.example`](firebase/.firebaserc.example) to `.firebaserc` at the repository root and replace `your-firebase-project-id` with your Firebase Project ID (`.firebaserc` is excluded via `.gitignore`).
-5. **Connect ESP32 & Dashboard:**
-   - Update `FIREBASE_HOST` (and `FIREBASE_AUTH` if required) in `firmware/main/main.ino`.
-   - Update the `firebaseConfig` object in `dashboard/index.html` with your Firebase Web App credentials (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`) and restrict your Web API key by HTTP referrer in Google Cloud Console.
+5. **Safe Deployment Sequence (Zero Downtime):**
+   1. Configure Google Cloud API key restrictions and Firebase Auth accounts/mappings while permissive rules are temporarily active.
+   2. Flash `firmware/main/main.ino` + local `secrets.h` to `cow_014` and verify `HTTP 200` authenticated uploads in Serial Monitor.
+   3. Deploy Hosting (`firebase deploy --only hosting`) to publish `/` (public read-only) and `/admin/` (Email/Password protected).
+   4. Back up existing live RTDB rules, then deploy [`firebase/database.rules.json`](firebase/database.rules.json) (`firebase deploy --only database`).
 
 ---
 
@@ -198,12 +205,19 @@ firebase serve --only hosting
 
 Then open `http://localhost:8080` (or `http://localhost:5000`), enter your Device ID (default `cow_014`), and click **Connect**.
 
-### Deploy to Firebase Hosting
-`firebase.json` is configured with `"public": "dashboard"`:
+### Public Dashboard (`/`) vs. Management Portal (`/admin/`)
+- **Public Dashboard (`https://cattle-moniter.web.app/`):** Opens directly with no login screen and displays live sensor readings, charts, AI follow-up summaries, CSV exports, and read-only `calibration_status`. Public visitors cannot write to Firebase or trigger calibration.
+- **Management Portal (`https://cattle-moniter.web.app/admin/`):** Requires Firebase Email/Password login. Administrators can register devices and assign/revoke researcher access; assigned researchers and administrators can trigger IMU calibration, neutral reference capture, reset, and axis polarity updates.
+
+### Deploy to Firebase Hosting & Database Rules
+`firebase.json` is configured with `"public": "dashboard"` and `"database.rules": "firebase/database.rules.json"`:
 
 ```bash
+python scripts/validate_repo.py
 firebase login
 firebase deploy --only hosting
+# Only after ESP32 auth is verified on hardware:
+firebase deploy --only database
 ```
 
 ---
@@ -257,24 +271,24 @@ For full field definitions, Firebase paths (`/current`, `/history`, `/ai_analysi
 The planned livestock evaluation workflow schedules two structured recording windows around each daily feeding (**Morning**, **Lunch**, and **Dinner**):
 - **Pre-feeding session:** `6 minutes` before feeding
 - **Post-feeding session:** `6 minutes` after feeding
-- **Sampling interval:** `5 seconds` (`PUSH_PERIOD = 5000 ms`)
+- **Sampling interval:** `1.5 seconds` (`TELEMETRY_INTERVAL = 1500 ms`)
 
 ### Calculated Readings per Session and Day
-- **Per 6-minute session:** $\frac{6 \times 60\text{ s}}{5\text{ s}} = 72\text{ readings}$
-- **Per feeding cycle (before + after):** $72 \times 2 = 144\text{ readings}$
-- **Per day (3 feeding cycles):** $144 \times 3 = 432\text{ readings/day}$
+- **Per 6-minute session:** $\frac{6 \times 60\text{ s}}{1.5\text{ s}} = 240\text{ readings}$ (`40 readings/min`)
+- **Per feeding cycle (12-minute before + after):** $240 \times 2 = 480\text{ readings}$
+- **Per day (3 feeding cycles):** $480 \times 3 = 1,440\text{ readings/day}$ (`57,600 readings/day` if sampled continuously for 24 hours)
 
-> **Implementation Distinction:** The **5-second continuous sampling loop** (`PUSH_PERIOD = 5000`), LittleFS offline buffering, and timestamped Firebase/CSV logging are automated in the firmware. Feeding-window scheduling (starting/stopping 6-minute pre/post feeding trials and labeling feeding periods) is currently performed manually by the operator rather than automated in firmware.
+> **Implementation Distinction:** The **1.5-second continuous sampling loop** (`TELEMETRY_INTERVAL = 1500`), LittleFS offline buffering (`3,000` readings), and timestamped Firebase/CSV logging are automated in the firmware. Feeding-window scheduling (starting/stopping 6-minute pre/post feeding trials and labeling feeding periods) is currently performed manually by the operator rather than automated in firmware.
 
 ---
 
 ## Offline Storage and Recovery
 
 Implemented directly in `firmware/main/main.ino`:
-- **Storage Engine:** ESP32 internal flash via **LittleFS** formatted as newline-delimited JSON in **`/buffer.jsonl`**.
-- **When Buffering Triggers:** Whenever `WiFi.status() != WL_CONNECTED` or `pushToFirebase()` fails to receive HTTP `200` on both `/current` and `/history`, `appendToBuffer()` writes the telemetry line locally.
-- **Buffer Capacity & Overflow Policy:** Maximum **`MAX_BUFFERED_LINES = 1000`** records (~83 minutes of continuous 5-second sampling). When the buffer reaches `1,000` lines, `trimOldestLines()` copies all newer lines to `/buffer.tmp` and replaces `/buffer.jsonl`, discarding the oldest entry.
-- **Safe Recovery:** Once Wi-Fi reconnects, `drainBufferToFirebase()` reads the oldest line (`peekOldestLine()`), uploads up to **`DRAIN_PER_LOOP = 3`** records per loop iteration to `/devices/<DEVICE_ID>/history`, and deletes a buffered line (`trimOldestLines(1)`) **only after HTTP `200` succeeds**.
+- **Storage Engine:** ESP32 internal flash via **LittleFS** using a segmented JSONL FIFO (`/buf_XXXXXX.jsonl` chunks of `150` lines + `/buffer.meta` cursor; legacy `/buffer.jsonl` files are also drained automatically) requiring the **`No OTA (2MB APP/2MB SPIFFS)`** (`1.875 MiB` LittleFS) partition scheme (`~1.42–1.54 MiB` for `3,000` JSONL lines + free-block headroom).
+- **When Buffering Triggers:** Whenever `WiFi.status() != WL_CONNECTED`, live `POST /history` fails to receive HTTP `200`, or the `16`-slot RAM queue spills while offline, `appendToBuffer()` writes the JSONL entry safely without blocking sensor sampling.
+- **Buffer Capacity & Preserve-Oldest Overflow Policy:** Maximum **`MAX_BUFFERED_LINES = 3000`** records (**~75 minutes** of continuous `1.5`-second sampling; requires at least `8 KiB` free LittleFS safety margin). When full (`3,000` lines or insufficient LittleFS space), old unsent readings are **preserved cleanly without overwriting or deleting**; the firmware logs the overflow condition to Serial (`[BUFFER FULL]` / `[LITTLEFS FULL]`) and tracks `buffer_dropped`.
+- **Chronological Recovery & Duplicate Prevention:** Once Wi-Fi reconnects, the Core 0 uploader drains up to **`DRAIN_PER_CYCLE = 4`** oldest entries per pass to `/devices/<DEVICE_ID>/history` (routing new `/history` writes through the FIFO tail while a backlog exists so insertion order stays strictly chronological), advancing the cursor / freeing completed chunks **only after HTTP `200` succeeds**.
 
 ---
 
@@ -300,13 +314,15 @@ Detailed equations, thresholds, and physical verification steps are documented i
 cattle-methane-monitoring-system/
 ├── README.md                        # Project overview, setup guides, and limitations
 ├── .gitignore                       # Excludes build outputs, secrets, temp files, .firebaserc
-├── firebase.json                    # Root Firebase Hosting configuration (public: "dashboard")
+├── firebase.json                    # Root Firebase Hosting + RTDB rules configuration
 ├── firmware/
 │   └── main/
-│       ├── main.ino                 # ESP32 firmware (sensors, AP/STA WebServer, calibration, LittleFS)
-│       └── config.example.h         # Placeholder configuration reference template
+│       ├── main.ino                 # ESP32 firmware (sensors, AP/STA WebServer, TLS+Auth, LittleFS)
+│       └── config.example.h         # Placeholder configuration & secrets.h reference template
 ├── dashboard/
-│   ├── index.html                   # Multilingual Researcher & Farmer web dashboard
+│   ├── index.html                   # Public read-only Multilingual Researcher & Farmer dashboard
+│   ├── admin/
+│   │   └── index.html               # Protected Email/Password Admin & Calibration portal (/admin/)
 │   └── 404.html                     # Firebase Hosting fallback page
 ├── firebase/
 │   ├── .firebaserc.example          # Template for Firebase project ID binding
@@ -330,7 +346,7 @@ cattle-methane-monitoring-system/
 ## Security Considerations
 
 - **Wi-Fi Credentials:** Never hardcoded in source code; configured via the ESP32 captive portal (`192.168.4.1`) and stored locally in ESP32 NVS.
-- **Firebase Auth & Database Rules:** `FIREBASE_AUTH` in firmware defaults to `""` and `.firebaserc` is gitignored. While the web dashboard's `firebaseConfig` (`apiKey`, `projectId`, `databaseURL`) contains client-side identifiers intended for browser apps, production deployments **must** enforce Firebase Authentication and non-public rules such as [`firebase/database.rules.json`](firebase/database.rules.json) so unauthorized users or devices cannot read or overwrite other devices' data.
+- **Firebase Auth & Database Rules:** Device credentials live in gitignored `firmware/main/secrets.h` and `.firebaserc` is gitignored. The public dashboard at `/` is strictly read-only with no login wall, while privileged calibration commands and role/device management live on `/admin/` behind Firebase Email/Password authentication and [`firebase/database.rules.json`](firebase/database.rules.json). Note that because the public dashboard does not require login, readings displayed on `/` are publicly readable to anyone with the RTDB URL; security rules protect all database **writes** and management nodes.
 
 ---
 

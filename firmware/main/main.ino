@@ -31,19 +31,21 @@
          (DNSServer) + HTTP WebServer on port 80.
        - Connecting a phone/laptop to "CattleMonitor_Setup" opens the live dashboard,
          IMU calibration controls, and WiFi setup form immediately without blocking
-         5-second LittleFS offline sensor logging.
+         1.5-second (1500 ms) LittleFS offline sensor logging.
     2. Auto-Connect & Background Reconnect to Saved WiFi / Personal Hotspot:
        - Saved SSID & Password are stored persistently in ESP32 NVS ("cattle_wifi").
        - On boot and in the background, ESP32 automatically connects to your saved
          hotspot, enables http://cattle-monitor.local (mDNS), pushes telemetry every
-         5s to Firebase RTDB, and drains buffered offline LittleFS readings.
+         1.5s (1500 ms) to Firebase RTDB, and drains buffered offline LittleFS readings.
     3. Methane Gas Sensing:
        - Reads MQ-4 ADC, calibrated voltage, DO, and calculates approximate PPM.
        - Sends "mq4_adc", "mq4_voltage", "methane_ppm", and "mq4_do".
     4. MPU6050 Sensor Fusion:
        - Complementary filter estimates Roll (Side Tilt), Pitch (Head Tilt), Yaw (Turning).
-    5. Offline Buffering in LittleFS:
-       - Queues readings in /buffer.jsonl when offline; drains to /history when online.
+    5. Offline Buffering in LittleFS (Segmented JSONL FIFO, 3,000-reading capacity):
+       - Queues readings across JSONL chunks when offline (~75 min at 1.5s); drains
+         chronologically to /history when online while preserving oldest unsent records on full.
+       - Partition Scheme Required: No OTA (2MB APP / 2MB SPIFFS / no_ota.csv, 1.875 MiB LittleFS).
   ===============================================================
 */
 
@@ -63,33 +65,108 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
+#ifndef FIREBASE_API_KEY
+#define FIREBASE_API_KEY ""
+#endif
+#ifndef DEVICE_AUTH_EMAIL
+#define DEVICE_AUTH_EMAIL ""
+#endif
+#ifndef DEVICE_AUTH_PASSWORD
+#define DEVICE_AUTH_PASSWORD ""
+#endif
+#ifndef AP_PASSWORD
+#define AP_PASSWORD "" // Optional WPA2 SoftAP password (>= 8 chars) set in secrets.h
+#endif
+
 #include <time.h>
 #include <math.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
 
 // =====================================================
 // ESP32 ACCESS POINT & WIFI CONFIGURATION
 // =====================================================
 #define AP_SSID               "CattleMonitor_Setup"
-#define AP_PASSWORD           ""      // Open AP for instant phone access (192.168.4.1)
 #define WIFI_BOOT_TIMEOUT_MS  12000   // Max boot wait (ms) while trying saved hotspot
 #define WIFI_RETRY_INTERVAL   30000   // Background STA reconnect interval when offline (ms)
 
 // =====================================================
-// FIREBASE REALTIME DATABASE CONFIGURATION
+// FIREBASE REALTIME DATABASE & AUTH CONFIGURATION
 // =====================================================
 #define FIREBASE_HOST   "cattle-moniter-default-rtdb.asia-southeast1.firebasedatabase.app"
 #define FIREBASE_AUTH   ""
 #define DEVICE_ID       "cow_014"
 
+// Google Trust Services Root CA bundle (GTS Root R1 + GTS Root R4)
+// Validates TLS for *.firebasedatabase.app, identitytoolkit.googleapis.com, and securetoken.googleapis.com
+static const char* GOOGLE_TRUST_ROOT_CA =
+  "-----BEGIN CERTIFICATE-----\n"
+  "MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw\n"
+  "CQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU\n"
+  "MBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAw\n"
+  "MDAwWjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZp\n"
+  "Y2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwggIiMA0GCSqGSIb3DQEBAQUA\n"
+  "A4ICDwAwggIKAoICAQC2EQKLHuOhd5s73L+UPreVp0A8of2C+X0yBoJx9vaMf/vo\n"
+  "27xqLpeXo4xL+Sv2sfnOhB2x+cWX3u+58qPpvBKJXqeqUqv4IyfLpLGcY9vXmX7w\n"
+  "Cl7raKb0xlpHDU0QM+NOsROjyBhsS+z8CZDfnWQpJSMHobTSPS5g4M/SCYe7zUjw\n"
+  "TcLCeoiKu7rPWRnWr4+wB7CeMfGCwcDfLqZtbBkOtdh+JhpFAz2weaSUKK0Pfybl\n"
+  "qAj+lug8aJRT7oM6iCsVlgmy4HqMLnXWnOunVmSPlk9orj2XwoSPwLxAwAtcvfaH\n"
+  "szVsrBhQf4TgTM2S0yDpM7xSma8ytSmzJSq0SPly4cpk9+aCEI3oncKKiPo4Zor8\n"
+  "Y/kB+Xj9e1x3+naH+uzfsQ55lVe0vSbv1gHR6xYKu44LtcXFilWr06zqkUspzBmk\n"
+  "MiVOKvFlRNACzqrOSbTqn3yDsEB750Orp2yjj32JgfpMpf/VjsPOS+C12LOORc92\n"
+  "wO1AK/1TD7Cn1TsNsYqiA94xrcx36m97PtbfkSIS5r762DL8EGMUUXLeXdYWk70p\n"
+  "aDPvOmbsB4om3xPXV2V4J95eSRQAogB/mqghtqmxlbCluQ0WEdrHbEg8QOB+DVrN\n"
+  "VjzRlwW5y0vtOUucxD/SVRNuJLDWcfr0wbrM7Rv1/oFB2ACYPTrIrnqYNxgFlQID\n"
+  "AQABo0IwQDAOBgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4E\n"
+  "FgQU5K8rJnEaK0gnhS9SZizv8IkTcT4wDQYJKoZIhvcNAQEMBQADggIBAJ+qQibb\n"
+  "C5u+/x6Wki4+omVKapi6Ist9wTrYggoGxval3sBOh2Z5ofmmWJyq+bXmYOfg6LEe\n"
+  "QkEzCzc9zolwFcq1JKjPa7XSQCGYzyI0zzvFIoTgxQ6KfF2I5DUkzps+GlQebtuy\n"
+  "h6f88/qBVRRiClmpIgUxPoLW7ttXNLwzldMXG+gnoot7TiYaelpkttGsN/H9oPM4\n"
+  "7HLwEXWdyzRSjeZ2axfG34arJ45JK3VmgRAhpuo+9K4l/3wV3s6MJT/KYnAK9y8J\n"
+  "ZgfIPxz88NtFMN9iiMG1D53Dn0reWVlHxYciNuaCp+0KueIHoI17eko8cdLiA6Ef\n"
+  "MgfdG+RCzgwARWGAtQsgWSl4vflVy2PFPEz0tv/bal8xa5meLMFrUKTX5hgUvYU/\n"
+  "Z6tGn6D/Qqc6f1zLXbBwHSs09dR2CQzreExZBfMzQsNhFRAbd03OIozUhfJFfbdT\n"
+  "6u9AWpQKXCBfTkBdYiJ23//OYb2MI3jSNwLgjt7RETeJ9r/tSQdirpLsQBqvFAnZ\n"
+  "0E6yove+7u7Y/9waLd64NnHi/Hm3lCXRSHNboTXns5lndcEZOitHTtNCjv0xyBZm\n"
+  "2tIMPNuzjsmhDYAPexZ3FL//2wmUspO8IFgV6dtxQ/PeEMMA3KgqlbbC1j+Qa3bb\n"
+  "bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c\n"
+  "-----END CERTIFICATE-----\n"
+  "-----BEGIN CERTIFICATE-----\n"
+  "MIICCTCCAY6gAwIBAgINAgPlwGjvYxqccpBQUjAKBggqhkjOPQQDAzBHMQswCQYD\n"
+  "VQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIG\n"
+  "A1UEAxMLR1RTIFJvb3QgUjQwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAwMDAw\n"
+  "WjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2Vz\n"
+  "IExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjQwdjAQBgcqhkjOPQIBBgUrgQQAIgNi\n"
+  "AATzdHOnaItgrkO4NcWBMHtLSZ37wWHO5t5GvWvVYRg1rkDdc/eJkTBa6zzuhXyi\n"
+  "QHY7qca4R9gq55KRanPpsXI5nymfopjTX15YhmUPoYRlBtHci8nHc8iMai/lxKvR\n"
+  "HYqjQjBAMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQW\n"
+  "BBSATNbrdP9JNqPV2Py1PsVq8JQdjDAKBggqhkjOPQQDAwNpADBmAjEA6ED/g94D\n"
+  "9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8\n"
+  "p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD\n"
+  "-----END CERTIFICATE-----\n";
+
+String firebaseIdToken = "";
+String firebaseRefreshToken = "";
+unsigned long firebaseTokenExpiryMs = 0;
+unsigned long lastAuthAttemptMs = 0;
+#define AUTH_RETRY_COOLDOWN_MS 10000
+
 // =====================================================
-// TIMING INTERVALS (milliseconds)
+// TIMING INTERVALS (milliseconds) - Option A (1500 ms)
 // =====================================================
-#define PUSH_PERIOD          5000     // Telemetry upload cadence: 5.0 seconds
-#define DHT_INTERVAL         3000     // DHT11 sampling
-#define MQ4_INTERVAL         1000     // MQ-4 sampling
+#define TELEMETRY_INTERVAL   1500     // Unified sensor sample & Firebase upload cadence: 1.5 s (40/min)
+#define PUSH_PERIOD          TELEMETRY_INTERVAL
+#define DHT_INTERVAL         TELEMETRY_INTERVAL
+#define MQ4_INTERVAL         TELEMETRY_INTERVAL
 #define IMU_FILTER_INTERVAL  50       // IMU filter loop (~20 Hz)
-#define BATTERY_INTERVAL     5000     // Battery voltage check
+#define BATTERY_INTERVAL     TELEMETRY_INTERVAL
 #define NTP_RETRY_INTERVAL   30000    // NTP time sync retry interval
+#define HTTP_REQUEST_TIMEOUT_MS 3500  // Bounded HTTPS timeout for worker task
 
 // =====================================================
 // NTP CLOCK
@@ -97,17 +174,24 @@
 #define NTP_SERVER_1 "pool.ntp.org"
 #define NTP_SERVER_2 "time.google.com"
 
+bool ntpConfigured = false;
 bool timeSynced = false;
 unsigned long lastNtpRetry = 0;
 unsigned long lastWifiRetry = 0;
 
 // =====================================================
-// OFFLINE STORAGE (LittleFS)
+// OFFLINE STORAGE (LittleFS Segmented JSONL FIFO)
 // =====================================================
-#define BUFFER_FILE         "/buffer.jsonl"
-#define BUFFER_TMP_FILE     "/buffer.tmp"
-#define MAX_BUFFERED_LINES  1000
-#define DRAIN_PER_LOOP      3
+// Requires ESP32 Partition Scheme: No OTA (2MB APP/2MB SPIFFS -> 0x1E0000 = 1.875 MiB LittleFS).
+// 3,000 JSONL readings (~497-538 B/line) occupy ~1.42-1.54 MiB total.
+#define BUFFER_FILE          "/buffer.jsonl"     // Legacy file auto-drained on upgrade
+#define BUFFER_META_FILE     "/buffer.meta"
+#define BUFFER_META_TMP      "/buffer.meta.tmp"
+#define BUFFER_CHUNK_LINES   150                 // 150 lines/chunk (~75-81 KiB); freed immediately on drain
+#define MAX_BUFFERED_LINES   3000                // ~75 minutes offline @ 1,500 ms cadence
+#define FS_MIN_FREE_BYTES    8192                // Reserve >= 8 KiB (2 erase blocks) for LittleFS metadata
+#define DRAIN_PER_LOOP       4                   // Oldest buffered lines synced per worker cycle
+#define RAM_QUEUE_CAPACITY   16                  // Non-blocking producer-to-uploader RAM buffer (~24 s cushion)
 
 // =====================================================
 // SENSOR PINS & HARDWARE
@@ -240,20 +324,285 @@ unsigned long lastImuFilter = 0;
 unsigned long lastBattery = 0;
 unsigned long lastPush = 0;
 
-// Forward declaration
+// Unique sample timestamp state
+unsigned long lastSampleTs = 0;
+bool lastSampleWasSynced = false;
+
+// FreeRTOS synchronization & RAM pending queue
+SemaphoreHandle_t queueMutex = nullptr;
+SemaphoreHandle_t fsMutex = nullptr;
+SemaphoreHandle_t calMutex = nullptr;
+TaskHandle_t firebaseWorkerHandle = nullptr;
+
+String ramQueue[RAM_QUEUE_CAPACITY];
+int ramHead = 0;
+int ramTail = 0;
+int ramCount = 0;
+
+// LittleFS segmented FIFO cursor persisted in BUFFER_META_FILE
+struct LittleFSBufferState {
+  uint32_t headChunk = 1;
+  uint32_t headOffset = 0;
+  uint32_t tailChunk = 1;
+  uint32_t tailLines = 0;
+  int32_t totalLines = 0;
+  uint32_t legacyOffset = 0;
+  int32_t legacyLines = 0;
+};
+LittleFSBufferState fsBufState;
+volatile unsigned long bufferOverflowDropped = 0;
+volatile bool bufferOverflowWarned = false;
+
+// Core 0 <-> Core 1 calibration handoff flags (protects Wire I2C & HTTP TLS isolation)
+volatile bool calStatusSyncPending = false;
+volatile bool remoteCalPending = false;
+unsigned long remoteCalCmdId = 0;
+String remoteCalAction = "";
+bool remoteCalHasInvPitch = false;
+bool remoteCalHasInvRoll = false;
+bool remoteCalHasInvYaw = false;
+bool remoteCalInvPitch = false;
+bool remoteCalInvRoll = false;
+bool remoteCalInvYaw = false;
+
+volatile bool remoteCalResultPending = false;
+unsigned long remoteCalResultCmdId = 0;
+String remoteCalResultAction = "";
+String remoteCalResultStatus = "";
+String remoteCalResultMsg = "";
+
+// Persistent TLS client owned exclusively by Core 0 firebaseWorkerTask
+WiFiClientSecure rtdbTlsClient;
+bool rtdbTlsInitialized = false;
+
+// Forward declarations
 bool pushHistoryOnly(const String &json);
+int countBufferedLines();
+bool appendToBuffer(const String &json);
+void requestCalibrationStatusPublish();
+void trySyncTime(uint32_t waitMs = 0);
+unsigned long getTimestampSeconds();
 
 // =====================================================
-// FIREBASE REST URL GENERATOR
+// FIREBASE REST URL GENERATOR & AUTHENTICATION
 // =====================================================
 String firebaseUrl(const String &path)
 {
   String url = "https://" + String(FIREBASE_HOST) + path + ".json";
-  if (strlen(FIREBASE_AUTH) > 0)
+  if (firebaseIdToken.length() > 0)
+  {
+    url += "?auth=" + firebaseIdToken;
+  }
+  else if (strlen(FIREBASE_AUTH) > 0)
   {
     url += "?auth=" + String(FIREBASE_AUTH);
   }
   return url;
+}
+
+bool ensureTimeSyncedForTLS()
+{
+  if (timeSynced) return true;
+  time_t nowSec = time(nullptr);
+  if (nowSec >= 1700000000L)
+  {
+    timeSynced = true;
+    return true;
+  }
+  trySyncTime();
+  return timeSynced;
+}
+
+bool isConfiguredSecret(const char *val)
+{
+  return (val != nullptr && strlen(val) > 0 && strncmp(val, "YOUR_", 5) != 0 && strncmp(val, "CHANGE_", 7) != 0);
+}
+
+bool signInFirebaseDevice()
+{
+  if (!isConfiguredSecret(FIREBASE_API_KEY) || !isConfiguredSecret(DEVICE_AUTH_EMAIL) || !isConfiguredSecret(DEVICE_AUTH_PASSWORD))
+  {
+    Serial.println("ERROR: Firebase device credentials missing or placeholder in secrets.h (set FIREBASE_API_KEY, DEVICE_AUTH_EMAIL, DEVICE_AUTH_PASSWORD).");
+    return false;
+  }
+  if (!ensureTimeSyncedForTLS())
+  {
+    Serial.println("TLS clock not synced yet; deferring Firebase sign-in.");
+    return false;
+  }
+
+  JsonDocument reqDoc;
+  reqDoc["email"] = DEVICE_AUTH_EMAIL;
+  reqDoc["password"] = DEVICE_AUTH_PASSWORD;
+  reqDoc["returnSecureToken"] = true;
+
+  String reqBody;
+  serializeJson(reqDoc, reqBody);
+
+  WiFiClientSecure client;
+  client.setCACert(GOOGLE_TRUST_ROOT_CA);
+  HTTPClient http;
+  http.setTimeout(HTTP_REQUEST_TIMEOUT_MS);
+  String url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + String(FIREBASE_API_KEY);
+  http.begin(client, url);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST(reqBody);
+  String resp = http.getString();
+  http.end();
+
+  if (code != 200)
+  {
+    Serial.printf("Firebase signInWithPassword failed -> HTTP %d\n", code);
+    return false;
+  }
+
+  JsonDocument respDoc;
+  if (deserializeJson(respDoc, resp))
+  {
+    Serial.println("Firebase sign-in JSON parse error.");
+    return false;
+  }
+
+  firebaseIdToken = respDoc["idToken"] | "";
+  firebaseRefreshToken = respDoc["refreshToken"] | "";
+  unsigned long expiresInSec = (unsigned long)String(respDoc["expiresIn"] | "3600").toInt();
+  if (expiresInSec < 900) expiresInSec = 3600;
+  firebaseTokenExpiryMs = millis() + (expiresInSec - 600UL) * 1000UL;
+
+  Serial.println("Firebase device authenticated successfully.");
+  return firebaseIdToken.length() > 0;
+}
+
+bool refreshFirebaseToken()
+{
+  if (firebaseRefreshToken.length() == 0)
+  {
+    return signInFirebaseDevice();
+  }
+  if (!isConfiguredSecret(FIREBASE_API_KEY) || !ensureTimeSyncedForTLS())
+  {
+    return false;
+  }
+
+  WiFiClientSecure client;
+  client.setCACert(GOOGLE_TRUST_ROOT_CA);
+  HTTPClient http;
+  http.setTimeout(HTTP_REQUEST_TIMEOUT_MS);
+  String url = "https://securetoken.googleapis.com/v1/token?key=" + String(FIREBASE_API_KEY);
+  http.begin(client, url);
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+  String body = "grant_type=refresh_token&refresh_token=" + firebaseRefreshToken;
+  int code = http.POST(body);
+  String resp = http.getString();
+  http.end();
+
+  if (code != 200)
+  {
+    Serial.printf("Firebase token refresh failed -> HTTP %d, falling back to sign-in\n", code);
+    firebaseIdToken = "";
+    firebaseRefreshToken = "";
+    return signInFirebaseDevice();
+  }
+
+  JsonDocument respDoc;
+  if (deserializeJson(respDoc, resp))
+  {
+    return false;
+  }
+
+  String newId = respDoc["id_token"] | "";
+  String newRef = respDoc["refresh_token"] | "";
+  if (newId.length() == 0) return signInFirebaseDevice();
+
+  firebaseIdToken = newId;
+  if (newRef.length() > 0) firebaseRefreshToken = newRef;
+  unsigned long expiresInSec = (unsigned long)String(respDoc["expires_in"] | "3600").toInt();
+  if (expiresInSec < 900) expiresInSec = 3600;
+  firebaseTokenExpiryMs = millis() + (expiresInSec - 600UL) * 1000UL;
+
+  Serial.println("Firebase ID token refreshed.");
+  return true;
+}
+
+bool ensureFirebaseAuth()
+{
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (!ensureTimeSyncedForTLS()) return false;
+
+  if (firebaseIdToken.length() > 0 && (long)(millis() - firebaseTokenExpiryMs) < 0)
+  {
+    return true;
+  }
+
+  if (lastAuthAttemptMs != 0 && millis() - lastAuthAttemptMs < AUTH_RETRY_COOLDOWN_MS && firebaseIdToken.length() == 0)
+  {
+    return false;
+  }
+  lastAuthAttemptMs = millis();
+
+  if (firebaseRefreshToken.length() > 0)
+  {
+    return refreshFirebaseToken();
+  }
+  if (isConfiguredSecret(DEVICE_AUTH_EMAIL) && isConfiguredSecret(DEVICE_AUTH_PASSWORD))
+  {
+    return signInFirebaseDevice();
+  }
+  Serial.println("ERROR: Device auth credentials are not configured in secrets.h.");
+  return strlen(FIREBASE_AUTH) > 0;
+}
+
+int firebaseRequest(const String &method, const String &path, const String &payload, String *responseOut = nullptr)
+{
+  if (!ensureFirebaseAuth()) return -1;
+
+  if (!rtdbTlsInitialized)
+  {
+    rtdbTlsClient.setCACert(GOOGLE_TRUST_ROOT_CA);
+    rtdbTlsInitialized = true;
+  }
+
+  for (int attempt = 0; attempt < 2; attempt++)
+  {
+    HTTPClient http;
+    http.setReuse(true);
+    http.setTimeout(HTTP_REQUEST_TIMEOUT_MS);
+    String url = firebaseUrl(path);
+    if (!http.begin(rtdbTlsClient, url))
+    {
+      rtdbTlsClient.stop();
+      return -1;
+    }
+    if (method != "GET")
+    {
+      http.addHeader("Content-Type", "application/json");
+    }
+
+    int code = -1;
+    if (method == "PUT")       code = http.PUT(payload);
+    else if (method == "POST") code = http.POST(payload);
+    else if (method == "GET")  code = http.GET();
+
+    if (code == 200 && responseOut != nullptr)
+    {
+      *responseOut = http.getString();
+    }
+    else if (code < 0)
+    {
+      rtdbTlsClient.stop();
+    }
+    http.end();
+
+    if (code == 401 && attempt == 0)
+    {
+      Serial.println("HTTP 401 from Firebase RTDB; refreshing ID token...");
+      firebaseIdToken = "";
+      if (!refreshFirebaseToken()) return 401;
+      continue;
+    }
+    return code;
+  }
+  return -1;
 }
 
 // =====================================================
@@ -835,20 +1184,39 @@ void evaluateCowOrientation(float &relPitchOut, float &relRollOut)
 }
 
 // =====================================================
-// NTP TIME SYNCHRONIZATION
+// NTP TIME SYNCHRONIZATION (Non-blocking in runtime)
 // =====================================================
-void trySyncTime()
+void trySyncTime(uint32_t waitMs)
 {
-  configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
-  struct tm timeinfo;
-  if (getLocalTime(&timeinfo, 5000))
+  if (!ntpConfigured)
   {
-    timeSynced = true;
-    Serial.println("NTP time synchronized successfully.");
+    configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+    ntpConfigured = true;
   }
-  else
+
+  time_t nowSec = time(nullptr);
+  if (nowSec >= 1700000000L)
   {
-    Serial.println("NTP synchronization failed.");
+    if (!timeSynced)
+    {
+      timeSynced = true;
+      Serial.println("NTP time synchronized successfully.");
+    }
+    return;
+  }
+
+  if (waitMs > 0)
+  {
+    struct tm timeinfo;
+    if (getLocalTime(&timeinfo, waitMs))
+    {
+      timeSynced = true;
+      Serial.println("NTP time synchronized successfully.");
+    }
+    else
+    {
+      Serial.println("NTP sync pending (will complete in background).");
+    }
   }
 }
 
@@ -863,144 +1231,504 @@ unsigned long getTimestampSeconds()
   return (unsigned long)(millis() / 1000);
 }
 
-// =====================================================
-// LITTLEFS OFFLINE BUFFER
-// =====================================================
-int countBufferedLines()
+unsigned long getUniqueSampleTimestamp()
 {
-  if (!LittleFS.exists(BUFFER_FILE)) return 0;
-  File f = LittleFS.open(BUFFER_FILE, "r");
-  if (!f) return 0;
+  bool synced = timeSynced;
+  unsigned long ts = getTimestampSeconds();
+  // Ensure every 1500 ms sample gets a strictly unique integer timestamp within same epoch mode
+  if (!(synced && !lastSampleWasSynced))
+  {
+    if (ts <= lastSampleTs)
+    {
+      ts = lastSampleTs + 1;
+    }
+  }
+  lastSampleTs = ts;
+  lastSampleWasSynced = synced;
+  return ts;
+}
 
-  int count = 0;
+// =====================================================
+// LITTLEFS OFFLINE BUFFER (Segmented JSONL FIFO, Max 3000)
+// Preserve-oldest overflow policy: old unsent records are never discarded.
+// =====================================================
+String bufferChunkPath(uint32_t chunkIdx)
+{
+  char buf[28];
+  snprintf(buf, sizeof(buf), "/buf_%06lu.jsonl", (unsigned long)chunkIdx);
+  return String(buf);
+}
+
+int countLinesInFile(const String &path)
+{
+  if (!LittleFS.exists(path)) return 0;
+  File f = LittleFS.open(path, "r");
+  if (!f) return 0;
+  int cnt = 0;
   while (f.available())
   {
     String line = f.readStringUntil('\n');
-    if (line.length() > 0) count++;
+    line.trim();
+    if (line.length() > 0) cnt++;
   }
   f.close();
-  return count;
+  return cnt;
 }
 
-void trimOldestLines(int numToRemove)
+void saveBufferMetaLocked()
 {
-  if (numToRemove <= 0 || !LittleFS.exists(BUFFER_FILE)) return;
-
-  File src = LittleFS.open(BUFFER_FILE, "r");
-  if (!src) return;
-
-  File tmp = LittleFS.open(BUFFER_TMP_FILE, "w");
-  if (!tmp) { src.close(); return; }
-
-  int skipped = 0;
-  while (src.available())
-  {
-    String line = src.readStringUntil('\n');
-    if (line.length() == 0) continue;
-    if (skipped < numToRemove) { skipped++; continue; }
-    tmp.println(line);
-  }
-  src.close();
-  tmp.close();
-
-  LittleFS.remove(BUFFER_FILE);
-  LittleFS.rename(BUFFER_TMP_FILE, BUFFER_FILE);
+  File f = LittleFS.open(BUFFER_META_TMP, "w");
+  if (!f) return;
+  f.printf("%lu,%lu,%lu,%lu,%ld,%lu,%ld\n",
+           (unsigned long)fsBufState.headChunk,
+           (unsigned long)fsBufState.headOffset,
+           (unsigned long)fsBufState.tailChunk,
+           (unsigned long)fsBufState.tailLines,
+           (long)fsBufState.totalLines,
+           (unsigned long)fsBufState.legacyOffset,
+           (long)fsBufState.legacyLines);
+  f.close();
+  if (LittleFS.exists(BUFFER_META_FILE)) LittleFS.remove(BUFFER_META_FILE);
+  LittleFS.rename(BUFFER_META_TMP, BUFFER_META_FILE);
 }
 
-void appendToBuffer(const String &json)
+bool loadBufferMetaLocked()
 {
-  int currentLines = countBufferedLines();
-  if (currentLines >= MAX_BUFFERED_LINES)
+  if (!LittleFS.exists(BUFFER_META_FILE)) return false;
+  File f = LittleFS.open(BUFFER_META_FILE, "r");
+  if (!f) return false;
+  String line = f.readStringUntil('\n');
+  f.close();
+  line.trim();
+  if (line.length() == 0) return false;
+
+  unsigned long hc = 1, ho = 0, tc = 1, tl = 0, lo = 0;
+  long tot = 0, ll = 0;
+  int parsed = sscanf(line.c_str(), "%lu,%lu,%lu,%lu,%ld,%lu,%ld",
+                      &hc, &ho, &tc, &tl, &tot, &lo, &ll);
+  if (parsed < 5 || hc == 0 || tc == 0 || tc < hc || tot < 0) return false;
+
+  fsBufState.headChunk = (uint32_t)hc;
+  fsBufState.headOffset = (uint32_t)ho;
+  fsBufState.tailChunk = (uint32_t)tc;
+  fsBufState.tailLines = (uint32_t)tl;
+  fsBufState.totalLines = (int32_t)tot;
+  fsBufState.legacyOffset = (parsed >= 6) ? (uint32_t)lo : 0;
+  fsBufState.legacyLines = (parsed >= 7) ? (int32_t)ll : 0;
+  return true;
+}
+
+void rebuildBufferStateLocked()
+{
+  fsBufState = LittleFSBufferState{};
+
+  // Preserve any legacy /buffer.jsonl readings first
+  if (LittleFS.exists(BUFFER_FILE))
   {
-    trimOldestLines(currentLines - MAX_BUFFERED_LINES + 1);
+    fsBufState.legacyLines = countLinesInFile(BUFFER_FILE);
+    fsBufState.legacyOffset = 0;
   }
 
-  File f = LittleFS.open(BUFFER_FILE, "a");
+  uint32_t minChunk = 0xFFFFFFFFUL;
+  uint32_t maxChunk = 0;
+  int32_t chunkTotal = 0;
+  uint32_t tailLineCnt = 0;
+
+  File root = LittleFS.open("/");
+  if (root && root.isDirectory())
+  {
+    File entry = root.openNextFile();
+    while (entry)
+    {
+      String name = String(entry.name());
+      if (!name.startsWith("/")) name = "/" + name;
+      unsigned long idx = 0;
+      if (sscanf(name.c_str(), "/buf_%lu.jsonl", &idx) == 1 && idx > 0)
+      {
+        if (idx < minChunk) minChunk = (uint32_t)idx;
+        if (idx > maxChunk) maxChunk = (uint32_t)idx;
+      }
+      entry.close();
+      entry = root.openNextFile();
+    }
+    root.close();
+  }
+
+  if (maxChunk > 0 && minChunk <= maxChunk)
+  {
+    for (uint32_t c = minChunk; c <= maxChunk; c++)
+    {
+      int n = countLinesInFile(bufferChunkPath(c));
+      chunkTotal += n;
+      if (c == maxChunk) tailLineCnt = (uint32_t)n;
+    }
+    fsBufState.headChunk = minChunk;
+    fsBufState.headOffset = 0;
+    fsBufState.tailChunk = maxChunk;
+    fsBufState.tailLines = tailLineCnt;
+    fsBufState.totalLines = fsBufState.legacyLines + chunkTotal;
+  }
+  else
+  {
+    fsBufState.headChunk = 1;
+    fsBufState.headOffset = 0;
+    fsBufState.tailChunk = 1;
+    fsBufState.tailLines = 0;
+    fsBufState.totalLines = fsBufState.legacyLines;
+  }
+
+  saveBufferMetaLocked();
+}
+
+void initBufferManager()
+{
+  if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
+  if (LittleFS.exists(BUFFER_META_TMP)) LittleFS.remove(BUFFER_META_TMP);
+
+  bool metaLoaded = loadBufferMetaLocked();
+  // Verify meta points to existing chunk or legacy file when non-empty
+  if (!metaLoaded ||
+      (fsBufState.totalLines > fsBufState.legacyLines && !LittleFS.exists(bufferChunkPath(fsBufState.headChunk))) ||
+      (LittleFS.exists(BUFFER_FILE) && fsBufState.legacyLines == 0))
+  {
+    rebuildBufferStateLocked();
+  }
+
+  size_t totalFs = LittleFS.totalBytes();
+  size_t usedFs  = LittleFS.usedBytes();
+  Serial.printf("LittleFS Buffer Ready: %ld/%d queued (chunks %lu..%lu, Legacy=%ld) | FS Used=%u/%u B (Free=%u B)\n",
+                (long)fsBufState.totalLines, MAX_BUFFERED_LINES,
+                (unsigned long)fsBufState.headChunk, (unsigned long)fsBufState.tailChunk,
+                (long)fsBufState.legacyLines,
+                (unsigned)usedFs, (unsigned)totalFs,
+                (unsigned)((totalFs > usedFs) ? (totalFs - usedFs) : 0));
+  if (totalFs < 1650000)
+  {
+    Serial.println("WARNING: LittleFS partition < 1.65 MB (default 4MB SPIFFS detected). Select 'No OTA (2MB APP/2MB SPIFFS)' for full 3000-line capacity.");
+  }
+  if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+}
+
+int countBufferedLines()
+{
+  int cnt = 0;
+  if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
+  cnt = fsBufState.totalLines;
+  if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+  return cnt;
+}
+
+bool appendToBuffer(const String &json)
+{
+  if (json.length() == 0) return false;
+  bool stored = false;
+
+  if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
+
+  if (fsBufState.totalLines >= MAX_BUFFERED_LINES)
+  {
+    bufferOverflowDropped++;
+    if (!bufferOverflowWarned || (bufferOverflowDropped % 10UL == 0UL))
+    {
+      bufferOverflowWarned = true;
+      Serial.printf("[BUFFER FULL %ld/%d] Preserve-oldest overflow policy active: oldest unsent readings preserved; newest reading not stored (dropped=%lu).\n",
+                    (long)fsBufState.totalLines, MAX_BUFFERED_LINES, bufferOverflowDropped);
+    }
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return false;
+  }
+
+  size_t totalFs = LittleFS.totalBytes();
+  size_t usedFs  = LittleFS.usedBytes();
+  size_t freeFs  = (totalFs > usedFs) ? (totalFs - usedFs) : 0;
+  size_t needed  = json.length() + 2 + FS_MIN_FREE_BYTES;
+  if (freeFs < needed)
+  {
+    bufferOverflowDropped++;
+    if (!bufferOverflowWarned || (bufferOverflowDropped % 10UL == 0UL))
+    {
+      bufferOverflowWarned = true;
+      Serial.printf("[LITTLEFS LOW SPACE] Used=%u/%u B, Free=%u B (< %u B needed). Preserving %ld oldest buffered readings; dropped=%lu.\n",
+                    (unsigned)usedFs, (unsigned)totalFs, (unsigned)freeFs, (unsigned)needed,
+                    (long)fsBufState.totalLines, bufferOverflowDropped);
+    }
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return false;
+  }
+
+  if (fsBufState.totalLines == fsBufState.legacyLines && fsBufState.tailLines == 0)
+  {
+    fsBufState.headChunk = 1;
+    fsBufState.headOffset = 0;
+    fsBufState.tailChunk = 1;
+  }
+  else if (fsBufState.tailLines >= BUFFER_CHUNK_LINES)
+  {
+    fsBufState.tailChunk++;
+    fsBufState.tailLines = 0;
+  }
+
+  String path = bufferChunkPath(fsBufState.tailChunk);
+  File f = LittleFS.open(path, "a");
   if (!f)
   {
-    Serial.println("ERROR opening LittleFS buffer.");
-    return;
+    Serial.printf("ERROR opening LittleFS chunk %s for append.\n", path.c_str());
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return false;
   }
-  f.println(json);
+
+  size_t written = f.println(json);
   f.close();
+  if (written < json.length())
+  {
+    bufferOverflowDropped++;
+    Serial.printf("ERROR short write to %s (%u/%u B); preserving existing buffered readings.\n",
+                  path.c_str(), (unsigned)written, (unsigned)json.length());
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return false;
+  }
+
+  fsBufState.tailLines++;
+  fsBufState.totalLines++;
+  bufferOverflowWarned = false;
+  saveBufferMetaLocked();
+  stored = true;
+
+  if (fsBufState.totalLines == 1 || (fsBufState.totalLines % 25 == 0) || fsBufState.totalLines == MAX_BUFFERED_LINES)
+  {
+    Serial.printf("LittleFS Buffer: %ld / %d readings stored (chunk %lu, Free=%u B)\n",
+                  (long)fsBufState.totalLines, MAX_BUFFERED_LINES,
+                  (unsigned long)fsBufState.tailChunk,
+                  (unsigned)(LittleFS.totalBytes() - LittleFS.usedBytes()));
+  }
+
+  if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+  return stored;
 }
 
-String peekOldestLine()
+String peekOldestBufferedLine()
 {
-  if (!LittleFS.exists(BUFFER_FILE)) return "";
-  File f = LittleFS.open(BUFFER_FILE, "r");
-  if (!f) return "";
+  String out = "";
+  if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
 
-  String line = "";
-  if (f.available())
+  if (fsBufState.legacyLines > 0 && LittleFS.exists(BUFFER_FILE))
   {
-    line = f.readStringUntil('\n');
+    File f = LittleFS.open(BUFFER_FILE, "r");
+    if (f)
+    {
+      f.seek(fsBufState.legacyOffset);
+      while (f.available())
+      {
+        String line = f.readStringUntil('\n');
+        line.trim();
+        if (line.length() > 0) { out = line; break; }
+      }
+      f.close();
+    }
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return out;
   }
-  f.close();
-  return line;
+
+  if (fsBufState.totalLines > 0)
+  {
+    String path = bufferChunkPath(fsBufState.headChunk);
+    if (LittleFS.exists(path))
+    {
+      File f = LittleFS.open(path, "r");
+      if (f)
+      {
+        f.seek(fsBufState.headOffset);
+        while (f.available())
+        {
+          String line = f.readStringUntil('\n');
+          line.trim();
+          if (line.length() > 0) { out = line; break; }
+        }
+        f.close();
+      }
+    }
+  }
+
+  if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+  return out;
+}
+
+void popOldestBufferedLine()
+{
+  if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
+
+  if (fsBufState.legacyLines > 0 && LittleFS.exists(BUFFER_FILE))
+  {
+    File f = LittleFS.open(BUFFER_FILE, "r");
+    bool done = true;
+    uint32_t nextOff = fsBufState.legacyOffset;
+    if (f)
+    {
+      f.seek(fsBufState.legacyOffset);
+      while (f.available())
+      {
+        String line = f.readStringUntil('\n');
+        nextOff = (uint32_t)f.position();
+        line.trim();
+        if (line.length() > 0) break;
+      }
+      done = !f.available();
+      f.close();
+    }
+    if (fsBufState.legacyLines > 0) fsBufState.legacyLines--;
+    if (fsBufState.totalLines > 0) fsBufState.totalLines--;
+    if (done || fsBufState.legacyLines <= 0)
+    {
+      LittleFS.remove(BUFFER_FILE);
+      fsBufState.legacyOffset = 0;
+      fsBufState.legacyLines = 0;
+    }
+    else
+    {
+      fsBufState.legacyOffset = nextOff;
+    }
+    saveBufferMetaLocked();
+    if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+    return;
+  }
+
+  if (fsBufState.totalLines > 0)
+  {
+    String path = bufferChunkPath(fsBufState.headChunk);
+    bool chunkDone = true;
+    uint32_t nextOff = fsBufState.headOffset;
+    if (LittleFS.exists(path))
+    {
+      File f = LittleFS.open(path, "r");
+      if (f)
+      {
+        f.seek(fsBufState.headOffset);
+        while (f.available())
+        {
+          String line = f.readStringUntil('\n');
+          nextOff = (uint32_t)f.position();
+          line.trim();
+          if (line.length() > 0) break;
+        }
+        chunkDone = !f.available() || (nextOff >= f.size());
+        f.close();
+      }
+    }
+
+    if (fsBufState.totalLines > 0) fsBufState.totalLines--;
+
+    if (chunkDone)
+    {
+      LittleFS.remove(path);
+      if (fsBufState.headChunk < fsBufState.tailChunk)
+      {
+        fsBufState.headChunk++;
+        fsBufState.headOffset = 0;
+      }
+      else
+      {
+        fsBufState.headChunk = 1;
+        fsBufState.headOffset = 0;
+        fsBufState.tailChunk = 1;
+        fsBufState.tailLines = 0;
+        fsBufState.totalLines = 0;
+        bufferOverflowWarned = false;
+      }
+    }
+    else
+    {
+      fsBufState.headOffset = nextOff;
+    }
+
+    saveBufferMetaLocked();
+  }
+
+  if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
+}
+
+// =====================================================
+// RAM TELEMETRY QUEUE (Producer Core 1 -> Uploader Core 0)
+// =====================================================
+void enqueueTelemetry(const String &json)
+{
+  String evicted = "";
+  bool ramFull = false;
+
+  if (queueMutex != nullptr) xSemaphoreTake(queueMutex, portMAX_DELAY);
+  if (ramCount >= RAM_QUEUE_CAPACITY)
+  {
+    evicted = ramQueue[ramHead];
+    ramHead = (ramHead + 1) % RAM_QUEUE_CAPACITY;
+    ramCount--;
+    ramFull = true;
+  }
+  ramQueue[ramTail] = json;
+  ramTail = (ramTail + 1) % RAM_QUEUE_CAPACITY;
+  ramCount++;
+  if (queueMutex != nullptr) xSemaphoreGive(queueMutex);
+
+  if (ramFull)
+  {
+    Serial.println("RAM upload queue full - spilling oldest reading to LittleFS.");
+    appendToBuffer(evicted);
+  }
+}
+
+bool dequeueTelemetry(String &outJson, bool *hasMoreOut = nullptr)
+{
+  bool ok = false;
+  if (queueMutex != nullptr) xSemaphoreTake(queueMutex, portMAX_DELAY);
+  if (ramCount > 0)
+  {
+    outJson = ramQueue[ramHead];
+    ramQueue[ramHead] = "";
+    ramHead = (ramHead + 1) % RAM_QUEUE_CAPACITY;
+    ramCount--;
+    ok = true;
+  }
+  if (hasMoreOut != nullptr) *hasMoreOut = (ramCount > 0);
+  if (queueMutex != nullptr) xSemaphoreGive(queueMutex);
+  return ok;
 }
 
 // =====================================================
 // FIREBASE PUSH (Live Current + History Archive)
+// Executed exclusively by Core 0 firebaseWorkerTask
 // =====================================================
-bool pushToFirebase(const String &json)
+bool pushCurrentOnly(const String &json)
 {
-  bool currentOk = false;
-  bool historyOk = false;
-
-  // 1. PUT /current
-  {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-
-    String currentUrl = firebaseUrl("/devices/" + String(DEVICE_ID) + "/current");
-    http.begin(client, currentUrl);
-    http.addHeader("Content-Type", "application/json");
-
-    int putCode = http.PUT(json);
-    Serial.print("PUT /current -> ");
-    Serial.println(putCode);
-    currentOk = (putCode == 200);
-    http.end();
-  }
-
-  // 2. POST /history
-  historyOk = pushHistoryOnly(json);
-
-  return (currentOk && historyOk);
+  int putCode = firebaseRequest("PUT", "/devices/" + String(DEVICE_ID) + "/current", json);
+  Serial.print("PUT /current -> ");
+  Serial.println(putCode);
+  return (putCode == 200);
 }
 
 bool pushHistoryOnly(const String &json)
 {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-
-  String historyUrl = firebaseUrl("/devices/" + String(DEVICE_ID) + "/history");
-  http.begin(client, historyUrl);
-  http.addHeader("Content-Type", "application/json");
-
-  int postCode = http.POST(json);
+  int postCode = firebaseRequest("POST", "/devices/" + String(DEVICE_ID) + "/history", json);
   Serial.print("POST /history -> ");
   Serial.println(postCode);
-  http.end();
-
   return (postCode == 200);
 }
 
-void drainBufferToFirebase()
+bool pushToFirebase(const String &json)
 {
-  for (int i = 0; i < DRAIN_PER_LOOP; i++)
+  bool currentOk = pushCurrentOnly(json);
+  bool historyOk = pushHistoryOnly(json);
+  return (currentOk && historyOk);
+}
+
+void drainBufferToFirebase(int maxCount)
+{
+  for (int i = 0; i < maxCount; i++)
   {
-    String line = peekOldestLine();
+    String line = peekOldestBufferedLine();
     if (line.length() == 0) break;
 
-    bool ok = pushHistoryOnly(line);
-    if (ok)
+    if (pushHistoryOnly(line))
     {
-      trimOldestLines(1);
-      Serial.println("Buffered reading synced to Firebase history.");
+      popOldestBufferedLine();
+      Serial.printf("Buffered reading synced to Firebase history (%d remaining).\n", countBufferedLines());
     }
     else
     {
@@ -1012,6 +1740,13 @@ void drainBufferToFirebase()
 // =====================================================
 // FIREBASE CALIBRATION STATUS & REMOTE COMMAND SYNC
 // =====================================================
+void requestCalibrationStatusPublish()
+{
+  if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+  calStatusSyncPending = true;
+  if (calMutex != nullptr) xSemaphoreGive(calMutex);
+}
+
 void publishCalibrationStatusToFirebase()
 {
   if (WiFi.status() != WL_CONNECTED) return;
@@ -1039,15 +1774,7 @@ void publishCalibrationStatusToFirebase()
   String payload;
   serializeJson(calDoc, payload);
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String url = firebaseUrl("/devices/" + String(DEVICE_ID) + "/calibration_status");
-  http.begin(client, url);
-  http.addHeader("Content-Type", "application/json");
-  int code = http.PUT(payload);
-  http.end();
-
+  int code = firebaseRequest("PUT", "/devices/" + String(DEVICE_ID) + "/calibration_status", payload);
   if (code == 200) bootCalStatusPublished = true;
   Serial.printf("PUT /calibration_status -> %d\n", code);
 }
@@ -1066,34 +1793,17 @@ void updateFirebaseCommandResult(unsigned long cmdId, const String &action, cons
   String payload;
   serializeJson(resDoc, payload);
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String url = firebaseUrl("/devices/" + String(DEVICE_ID) + "/calibration_command");
-  http.begin(client, url);
-  http.addHeader("Content-Type", "application/json");
-  http.PUT(payload);
-  http.end();
+  firebaseRequest("PUT", "/devices/" + String(DEVICE_ID) + "/calibration_command", payload);
 }
 
+// Polls on Core 0 and hands execution cleanly to Core 1 (which owns I2C Wire)
 void pollFirebaseCalibrationCommand()
 {
   if (WiFi.status() != WL_CONNECTED) return;
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String url = firebaseUrl("/devices/" + String(DEVICE_ID) + "/calibration_command");
-  http.begin(client, url);
-  int code = http.GET();
-  if (code != 200)
-  {
-    http.end();
-    return;
-  }
-
-  String body = http.getString();
-  http.end();
+  String body;
+  int code = firebaseRequest("GET", "/devices/" + String(DEVICE_ID) + "/calibration_command", "", &body);
+  if (code != 200) return;
 
   if (body == "null" || body.length() < 4) return;
 
@@ -1107,7 +1817,50 @@ void pollFirebaseCalibrationCommand()
 
   if (status != "pending" || cmdId == 0 || cmdId == lastProcessedCmdId) return;
 
-  lastProcessedCmdId = cmdId;
+  if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+  if (!remoteCalPending)
+  {
+    lastProcessedCmdId = cmdId;
+    remoteCalCmdId = cmdId;
+    remoteCalAction = action;
+    remoteCalHasInvPitch = cmdDoc["invert_pitch"].is<bool>();
+    remoteCalHasInvRoll  = cmdDoc["invert_roll"].is<bool>();
+    remoteCalHasInvYaw   = cmdDoc["invert_yaw"].is<bool>();
+    remoteCalInvPitch = remoteCalHasInvPitch ? cmdDoc["invert_pitch"].as<bool>() : false;
+    remoteCalInvRoll  = remoteCalHasInvRoll  ? cmdDoc["invert_roll"].as<bool>()  : false;
+    remoteCalInvYaw   = remoteCalHasInvYaw   ? cmdDoc["invert_yaw"].as<bool>()   : false;
+    remoteCalPending = true;
+  }
+  if (calMutex != nullptr) xSemaphoreGive(calMutex);
+}
+
+// Executes pending calibration cleanly on Core 1 where Wire I2C & NVS live
+void processPendingRemoteCalibration()
+{
+  bool hasCmd = false;
+  unsigned long cmdId = 0;
+  String action;
+  bool hasIP = false, hasIR = false, hasIY = false;
+  bool ip = false, ir = false, iy = false;
+
+  if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+  if (remoteCalPending)
+  {
+    hasCmd = true;
+    cmdId = remoteCalCmdId;
+    action = remoteCalAction;
+    hasIP = remoteCalHasInvPitch;
+    hasIR = remoteCalHasInvRoll;
+    hasIY = remoteCalHasInvYaw;
+    ip = remoteCalInvPitch;
+    ir = remoteCalInvRoll;
+    iy = remoteCalInvYaw;
+    remoteCalPending = false;
+  }
+  if (calMutex != nullptr) xSemaphoreGive(calMutex);
+
+  if (!hasCmd) return;
+
   String resultMsg;
   bool ok = false;
 
@@ -1126,9 +1879,9 @@ void pollFirebaseCalibrationCommand()
   }
   else if (action == "set_axes")
   {
-    if (cmdDoc["invert_pitch"].is<bool>()) invertPitch = cmdDoc["invert_pitch"].as<bool>();
-    if (cmdDoc["invert_roll"].is<bool>())  invertRoll  = cmdDoc["invert_roll"].as<bool>();
-    if (cmdDoc["invert_yaw"].is<bool>())   invertYaw   = cmdDoc["invert_yaw"].as<bool>();
+    if (hasIP) invertPitch = ip;
+    if (hasIR) invertRoll  = ir;
+    if (hasIY) invertYaw   = iy;
     resultMsg = "Axis mounting polarity updated in NVS";
     lastCalMessage = resultMsg;
     saveCalibrationToNVS();
@@ -1139,8 +1892,117 @@ void pollFirebaseCalibrationCommand()
     resultMsg = "Unknown calibration command: " + action;
   }
 
-  updateFirebaseCommandResult(cmdId, action, ok ? "completed" : "rejected", resultMsg);
-  publishCalibrationStatusToFirebase();
+  if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+  remoteCalResultCmdId = cmdId;
+  remoteCalResultAction = action;
+  remoteCalResultStatus = ok ? "completed" : "rejected";
+  remoteCalResultMsg = resultMsg;
+  remoteCalResultPending = true;
+  calStatusSyncPending = true;
+  if (calMutex != nullptr) xSemaphoreGive(calMutex);
+}
+
+// Dedicated single-flight background uploader running on Core 0
+void firebaseWorkerTask(void *param)
+{
+  (void)param;
+  for (;;)
+  {
+    bool online = (WiFi.status() == WL_CONNECTED);
+
+    if (online)
+    {
+      // 1. Drain oldest LittleFS backlog FIRST before adding tail entries to maintain chronological order
+      if (countBufferedLines() > 0)
+      {
+        drainBufferToFirebase(DRAIN_PER_LOOP);
+      }
+
+      // 2. Process queued 1500 ms telemetry records without blocking Core 1 sampling
+      String item;
+      bool hasMore = false;
+      while (dequeueTelemetry(item, &hasMore))
+      {
+        if (!hasMore)
+        {
+          // Update /current cleanly with the latest live reading
+          pushCurrentOnly(item);
+        }
+
+        if (countBufferedLines() > 0)
+        {
+          // Preserve strict chronological history order through LittleFS FIFO when draining backlog
+          if (!appendToBuffer(item))
+          {
+            // If LittleFS reached MAX_BUFFERED_LINES during drain, drain a batch then retry tail append
+            drainBufferToFirebase(DRAIN_PER_LOOP);
+            appendToBuffer(item);
+          }
+        }
+        else
+        {
+          if (!pushHistoryOnly(item))
+          {
+            Serial.println("Live /history upload failed - buffering to LittleFS.");
+            appendToBuffer(item);
+          }
+        }
+      }
+
+      // 3. Publish completed remote calibration result if ready
+      bool hasResult = false;
+      unsigned long resCmdId = 0;
+      String resAction, resStatus, resMsg;
+      if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+      if (remoteCalResultPending)
+      {
+        hasResult = true;
+        resCmdId = remoteCalResultCmdId;
+        resAction = remoteCalResultAction;
+        resStatus = remoteCalResultStatus;
+        resMsg = remoteCalResultMsg;
+        remoteCalResultPending = false;
+      }
+      if (calMutex != nullptr) xSemaphoreGive(calMutex);
+      if (hasResult)
+      {
+        updateFirebaseCommandResult(resCmdId, resAction, resStatus, resMsg);
+      }
+
+      // 4. Publish calibration_status on boot or local/remote calibration change
+      bool pubCal = false;
+      if (calMutex != nullptr) xSemaphoreTake(calMutex, portMAX_DELAY);
+      if (calStatusSyncPending || !bootCalStatusPublished)
+      {
+        pubCal = true;
+        calStatusSyncPending = false;
+      }
+      if (calMutex != nullptr) xSemaphoreGive(calMutex);
+      if (pubCal)
+      {
+        publishCalibrationStatusToFirebase();
+      }
+
+      // 5. Poll remote calibration_command every CALIB_POLL_INTERVAL
+      unsigned long nowMs = millis();
+      if (nowMs - lastCalibPoll >= CALIB_POLL_INTERVAL)
+      {
+        lastCalibPoll = nowMs;
+        pollFirebaseCalibrationCommand();
+      }
+    }
+    else
+    {
+      // Offline: immediately flush pending RAM readings to LittleFS JSONL buffer
+      String item;
+      while (dequeueTelemetry(item))
+      {
+        appendToBuffer(item);
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(25));
+  }
 }
 
 // =====================================================
@@ -1228,6 +2090,8 @@ void handleApiTelemetry()
   j["battery_v"] = round(batteryVoltage * 100.0f) / 100.0f;
   j["battery_pct"] = round(batteryPercent);
   j["buffered_count"] = countBufferedLines();
+  j["buffer_max"] = MAX_BUFFERED_LINES;
+  j["buffer_dropped"] = bufferOverflowDropped;
 
   String out;
   serializeJson(j, out);
@@ -1324,7 +2188,7 @@ void handleLocalRoot()
   html += "<div class='row'><span>Movement</span><span id='v_move' class='val'>" + cowMoveState + "</span></div>";
   html += "<div class='row'><span>Gravity Magnitude</span><span id='v_grav' class='val'>" + String(aMag, 2) + " m/s²</span></div>";
   html += "<div class='row'><span>Battery</span><span id='v_bat' class='val'>" + String(batteryVoltage, 2) + " V (" + String(batteryPercent, 0) + "%)</span></div>";
-  html += "<div class='row'><span>Offline Buffer</span><span id='v_buf' class='val'>" + String(countBufferedLines()) + " queued</span></div>";
+  html += "<div class='row'><span>Offline Buffer</span><span id='v_buf' class='val'>" + String(countBufferedLines()) + " / " + String(MAX_BUFFERED_LINES) + " queued</span></div>";
   html += "</div>";
 
   html += "<div class='card'>";
@@ -1367,8 +2231,8 @@ void handleLocalRoot()
   html += "document.getElementById('v_move').textContent=d.movement;";
   html += "document.getElementById('v_grav').textContent=d.gravity_mag.toFixed(2)+' m/s²';";
   html += "document.getElementById('v_bat').textContent=d.battery_v.toFixed(2)+' V ('+Math.round(d.battery_pct)+'%)';";
-  html += "document.getElementById('v_buf').textContent=d.buffered_count+' queued';";
-  html += "}catch(e){}} setInterval(refreshData,2000);";
+  html += "document.getElementById('v_buf').textContent=d.buffered_count+' / '+d.buffer_max+' queued'+(d.buffer_dropped>0?' ('+d.buffer_dropped+' overflowed)':'');";
+  html += "}catch(e){}} setInterval(refreshData,1500);";
   html += "async function scanWifi(){const l=document.getElementById('wifiList');l.innerHTML='<div style=\"font-size:12px;color:#8b949e;margin-bottom:8px;\">Scanning...</div>';";
   html += "try{const r=await fetch('/scan-wifi');const arr=await r.json();l.innerHTML='';";
   html += "arr.forEach(n=>{const d=document.createElement('div');d.className='net-item';d.innerHTML='<span>'+n.ssid+'</span><span>'+n.rssi+' dBm</span>';";
@@ -1413,7 +2277,7 @@ void handleCalibrateImu()
 {
   String msg;
   bool ok = calibrateIMU(msg);
-  publishCalibrationStatusToFirebase();
+  requestCalibrationStatusPublish();
   sendCalibResponsePage(ok ? "IMU Calibration Complete" : "IMU Calibration Rejected", msg, ok);
 }
 
@@ -1421,7 +2285,7 @@ void handleCalibrateRef()
 {
   String msg;
   bool ok = calibrateNeutralReference(msg);
-  publishCalibrationStatusToFirebase();
+  requestCalibrationStatusPublish();
   sendCalibResponsePage(ok ? "Neutral Reference Saved" : "Reference Calibration Rejected", msg, ok);
 }
 
@@ -1429,7 +2293,7 @@ void handleResetCalibration()
 {
   String msg;
   resetCalibration(msg);
-  publishCalibrationStatusToFirebase();
+  requestCalibrationStatusPublish();
   sendCalibResponsePage("Calibration Reset", msg, true);
 }
 
@@ -1454,12 +2318,22 @@ void startWebServerAndAP()
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
 
   bool apOk = false;
-  if (strlen(AP_PASSWORD) >= 8)
+  bool apWpa2 = false;
+  if (isConfiguredSecret(AP_PASSWORD) && strlen(AP_PASSWORD) >= 8)
   {
     apOk = WiFi.softAP(AP_SSID, AP_PASSWORD);
+    apWpa2 = true;
   }
   else
   {
+    if (isConfiguredSecret(AP_PASSWORD) && strlen(AP_PASSWORD) > 0)
+    {
+      Serial.println("WARNING: AP_PASSWORD is < 8 chars; falling back to open SoftAP. Set >= 8 chars in secrets.h for WPA2.");
+    }
+    else
+    {
+      Serial.println("INFO: SoftAP running without WPA2 password (set AP_PASSWORD >= 8 chars in secrets.h to enable WPA2).");
+    }
     apOk = WiFi.softAP(AP_SSID);
   }
 
@@ -1470,7 +2344,7 @@ void startWebServerAndAP()
     dnsServer.start(53, "*", WiFi.softAPIP());
     Serial.print("ESP32 SoftAP started! SSID: ");
     Serial.print(AP_SSID);
-    Serial.print(" | WebServer URL: http://");
+    Serial.print(apWpa2 ? " (WPA2) | WebServer URL: http://" : " (Open) | WebServer URL: http://");
     Serial.println(WiFi.softAPIP());
   }
 
@@ -1522,7 +2396,7 @@ void setupWiFi()
     {
       Serial.print("WiFi Connected! IP: ");
       Serial.println(WiFi.localIP());
-      trySyncTime();
+      trySyncTime(5000);
     }
     else
     {
@@ -1586,30 +2460,43 @@ void setup()
     Serial.println("WARNING: MPU6050 not detected. Continuing with default orientation.");
   }
 
-  // 7. LittleFS Flash Buffer
+  // 7. Create FreeRTOS Mutexes & Mount LittleFS Flash Buffer
+  queueMutex = xSemaphoreCreateMutex();
+  fsMutex    = xSemaphoreCreateMutex();
+  calMutex   = xSemaphoreCreateMutex();
+
   if (!LittleFS.begin(true))
   {
     Serial.println("LittleFS mount FAILED.");
   }
   else
   {
-    Serial.print("LittleFS mounted. Buffered readings: ");
-    Serial.println(countBufferedLines());
+    initBufferManager();
   }
 
-  if (WiFi.status() == WL_CONNECTED)
-  {
-    publishCalibrationStatusToFirebase();
-  }
+  requestCalibrationStatusPublish();
 
-  Serial.println("Serial Calibration Commands: cal_imu | cal_ref | cal_reset | cal_status");
+  // 8. Start Dedicated Core 0 Firebase Uploader & Recovery Task
+  xTaskCreatePinnedToCore(
+    firebaseWorkerTask,
+    "FirebaseWorker",
+    10240,
+    nullptr,
+    1,
+    &firebaseWorkerHandle,
+    0
+  );
+
+  lastPush = millis();
+  Serial.println("Telemetry Cadence: 1500 ms (Option A) | Buffer Max: 3000 readings (75 min offline)");
+  Serial.println("Serial Commands: cal_imu | cal_ref | cal_reset | cal_status | buf_status");
   Serial.println("========================================");
   Serial.println("         SYSTEM INITIALIZED");
   Serial.println("========================================");
 }
 
 // =====================================================
-// MAIN LOOP
+// MAIN LOOP (Core 1: Non-Blocking Sampling + Local WebServer)
 // =====================================================
 void loop()
 {
@@ -1644,50 +2531,38 @@ void loop()
     }
   }
 
-  // 3. NTP Retry
+  // 3. Non-blocking NTP Status Check
   if (WiFi.status() == WL_CONNECTED && !timeSynced && now - lastNtpRetry >= NTP_RETRY_INTERVAL)
   {
     lastNtpRetry = now;
-    trySyncTime();
+    trySyncTime(0);
   }
 
-  // 4. Sample DHT11
-  if (now - lastDHT >= DHT_INTERVAL)
-  {
-    lastDHT = now;
-    readDHT();
-  }
+  // 4. Process Any Remote Calibration Command Dispatched from Dashboard/App (Core 1 owns Wire I2C)
+  processPendingRemoteCalibration();
 
-  // 5. Sample MQ-4
-  if (now - lastMQ4 >= MQ4_INTERVAL)
-  {
-    lastMQ4 = now;
-    readMQ4();
-  }
-
-  // 6. Update IMU Filter (~20 Hz for smooth orientation estimation)
+  // 5. Update IMU Filter continuously (~20 Hz for smooth orientation estimation)
   if (now - lastImuFilter >= IMU_FILTER_INTERVAL)
   {
     lastImuFilter = now;
     updateImuFilter();
   }
 
-  // 7. Sample Battery
-  if (now - lastBattery >= BATTERY_INTERVAL)
+  // 6. Option A Unified 1500 ms Sampling & Non-Blocking Upload Enqueue
+  if (now - lastPush >= TELEMETRY_INTERVAL)
   {
-    lastBattery = now;
-    readBattery();
-  }
+    lastPush += TELEMETRY_INTERVAL;
+    if (now - lastPush >= TELEMETRY_INTERVAL) lastPush = now;
 
-  // 8. Create and Push Telemetry (every PUSH_PERIOD)
-  if (now - lastPush >= PUSH_PERIOD)
-  {
-    lastPush = now;
+    // Sample all sensors coherently once per 1500 ms telemetry cycle
+    readDHT();
+    readMQ4();
+    readBattery();
 
     JsonDocument doc;
 
     doc["device_id"] = DEVICE_ID;
-    doc["timestamp"] = getTimestampSeconds();
+    doc["timestamp"] = getUniqueSampleTimestamp();
     doc["time_synced"] = timeSynced;
 
     if (!isnan(temperature)) doc["temperature"] = round(temperature * 10.0f) / 10.0f;
@@ -1743,49 +2618,13 @@ void loop()
     serializeJson(doc, json);
 
     Serial.println();
-    Serial.println("===== FIREBASE TELEMETRY =====");
+    Serial.println("===== TELEMETRY SAMPLE (1500 ms) =====");
     Serial.println(json);
-    Serial.println("==============================");
 
-    if (WiFi.status() == WL_CONNECTED)
-    {
-      bool sentLive = pushToFirebase(json);
-      if (sentLive)
-      {
-        Serial.println("Reading sent live to Firebase (/current + /history).");
-      }
-      else
-      {
-        Serial.println("Live push failed - buffering to LittleFS.");
-        appendToBuffer(json);
-      }
-    }
-    else
-    {
-      appendToBuffer(json);
-      Serial.println("Offline - reading buffered locally.");
-    }
+    enqueueTelemetry(json);
   }
 
-  // 9. Drain Buffered Readings to Firebase History
-  if (WiFi.status() == WL_CONNECTED)
-  {
-    drainBufferToFirebase();
-
-    if (!bootCalStatusPublished)
-    {
-      publishCalibrationStatusToFirebase();
-    }
-
-    // 10. Poll Firebase for Dashboard Calibration Commands
-    if (now - lastCalibPoll >= CALIB_POLL_INTERVAL)
-    {
-      lastCalibPoll = now;
-      pollFirebaseCalibrationCommand();
-    }
-  }
-
-  // 11. Handle Serial Bench Calibration Commands
+  // 7. Handle Serial Bench Calibration & Buffer Commands
   if (Serial.available())
   {
     String cmd = Serial.readStringUntil('\n');
@@ -1794,17 +2633,17 @@ void loop()
     if (cmd == "cal_imu")
     {
       calibrateIMU(msg);
-      publishCalibrationStatusToFirebase();
+      requestCalibrationStatusPublish();
     }
     else if (cmd == "cal_ref")
     {
       calibrateNeutralReference(msg);
-      publishCalibrationStatusToFirebase();
+      requestCalibrationStatusPublish();
     }
     else if (cmd == "cal_reset")
     {
       resetCalibration(msg);
-      publishCalibrationStatusToFirebase();
+      requestCalibrationStatusPublish();
     }
     else if (cmd == "cal_status")
     {
@@ -1816,6 +2655,16 @@ void loop()
       Serial.printf("Accel (m/s^2): ax=%.2f ay=%.2f az=%.2f (mag=%.2f)\n", ax, ay, az, aMag);
       Serial.printf("Rel Angles: Pitch=%.1f Roll=%.1f -> [%s | %s | %s | %s]\n",
                     rP, rR, cowHeadState.c_str(), cowSideState.c_str(), cowTurnState.c_str(), cowMoveState.c_str());
+    }
+    else if (cmd == "buf_status")
+    {
+      if (fsMutex != nullptr) xSemaphoreTake(fsMutex, portMAX_DELAY);
+      size_t tot = LittleFS.totalBytes();
+      size_t used = LittleFS.usedBytes();
+      Serial.printf("Buffer: %ld/%d queued | Dropped(overflow)=%lu | FS Used=%u/%u B (Free=%u B)\n",
+                    (long)fsBufState.totalLines, MAX_BUFFERED_LINES, bufferOverflowDropped,
+                    (unsigned)used, (unsigned)tot, (unsigned)((tot > used) ? (tot - used) : 0));
+      if (fsMutex != nullptr) xSemaphoreGive(fsMutex);
     }
   }
 

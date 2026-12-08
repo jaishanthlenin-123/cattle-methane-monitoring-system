@@ -12,16 +12,16 @@ flowchart LR
         IMU["MPU6050 6-DoF IMU<br/>(I2C GPIO21/22)"]
         BAT["3S Li-ion Divider<br/>(GPIO35)"]
         MCU["ESP32 Firmware<br/>20 Hz Filter + NVS Cal"]
-        FS["LittleFS Flash<br/>/buffer.jsonl (max 1,000)"]
+        FS["LittleFS Flash<br/>Segmented JSONL FIFO (max 3,000)"]
         AP["Always-On SoftAP + WebServer<br/>192.168.4.1 / cattle-monitor.local"]
 
         MQ4 --> MCU
         DHT --> MCU
         IMU --> MCU
         BAT --> MCU
-        MCU -->|Online: every 5s| STA["Wi-Fi STA"]
+        MCU -->|Online: every 1.5s| STA["Wi-Fi STA"]
         MCU -->|Offline / Push Failed| FS
-        FS -->|Auto-Drain 3/loop on Reconnect| STA
+        FS -->|Chronological Drain 4/cycle on Reconnect| STA
         MCU --> AP
     end
 
@@ -44,21 +44,19 @@ flowchart LR
 
 ## Communication & Data Flow
 
-1. **Sensor Acquisition (`firmware/main/main.ino`):**
-   - `DHT11` temperature and humidity sampled every **3 seconds** (`DHT_INTERVAL`).
-   - `MQ-4` analog voltage and ADC sampled every **1 second** (`MQ4_INTERVAL`, 20-sample average).
-   - `MPU6050` accelerometer and gyroscope sampled at **~20 Hz** (`IMU_FILTER_INTERVAL = 50 ms`) and fused through a complementary filter (`alpha = 0.95`) using calibration biases and neutral head reference angles loaded from ESP32 NVS (`Preferences`).
-   - `Battery` pack voltage sampled every **5 seconds** (`BATTERY_INTERVAL`) across a 30 kΩ / 7.5 kΩ divider.
-2. **Telemetry Transmission (5-Second Cadence):**
-   - Every `5,000 ms` (`PUSH_PERIOD`), `loop()` serializes a JSON document containing sensor values, orientation states, calibration flags, and timestamp.
-   - When `WiFi.status() == WL_CONNECTED`, `pushToFirebase()` performs an HTTPS `PUT` to `/devices/<DEVICE_ID>/current.json` and an HTTPS `POST` to `/devices/<DEVICE_ID>/history.json`.
-   - When offline or if either HTTP write fails (`!= 200`), `appendToBuffer()` writes the JSON line to `/buffer.jsonl` in LittleFS.
+1. **Sensor Acquisition (`firmware/main/main.ino`, Core 1):**
+   - `MQ-4`, `DHT11`, and `Battery` voltage divider sampled coherently every **1.5 seconds** (`TELEMETRY_INTERVAL = 1500 ms`).
+   - `MPU6050` accelerometer and gyroscope sampled continuously at **~20 Hz** (`IMU_FILTER_INTERVAL = 50 ms`) and fused through a complementary filter (`alpha = 0.95`) using calibration biases and neutral head reference angles loaded from ESP32 NVS (`Preferences`).
+2. **Telemetry Transmission (1.5-Second Option A Cadence, Dual-Core):**
+   - Every `1,500 ms`, Core 1 builds a JSON document with a strictly unique sample timestamp, orientation states, and calibration flags, and enqueues it into a mutex-protected `16`-slot RAM queue (`enqueueTelemetry()`).
+   - A dedicated Core 0 uploader task (`firebaseWorkerTask`) reuses a TLS-verified `WiFiClientSecure` socket (`GOOGLE_TRUST_ROOT_CA`) to push `PUT /devices/<DEVICE_ID>/current.json` and `POST /devices/<DEVICE_ID>/history.json` without blocking Core 1 sampling.
+   - When offline, or if `POST /history` fails (`!= 200`), or when a backlog already exists in flash, the record is queued cleanly into LittleFS JSONL chunks.
 3. **Dual AP+STA Connectivity & Local WebServer:**
    - The ESP32 initializes `WIFI_AP_STA` unconditionally on boot (`CattleMonitor_Setup` SoftAP at `192.168.4.1`, DNS captive portal on port 53, HTTP WebServer on port 80, and `cattle-monitor.local` mDNS).
-   - If Wi-Fi credentials are saved in NVS (`"cattle_wifi"`), the ESP32 connects at boot (up to `12,000 ms` non-blocking wait) and retries in the background every `30,000 ms` if disconnected.
-   - Even when completely offline from external routers, users can connect to `CattleMonitor_Setup` (`http://192.168.4.1`) to view `/api/telemetry` updates every 2 seconds, calibrate the IMU, or update Wi-Fi credentials.
-4. **Offline Buffer Recovery (`drainBufferToFirebase`):**
-   - Upon Wi-Fi reconnection, `loop()` reads up to `DRAIN_PER_LOOP = 3` oldest lines from `/buffer.jsonl` per iteration (`peekOldestLine()`), `POST`s each to `/devices/<DEVICE_ID>/history.json`, and removes the line (`trimOldestLines(1)`) only after receiving HTTP `200`.
-   - If `/buffer.jsonl` reaches `MAX_BUFFERED_LINES = 1000` while offline, `appendToBuffer()` trims the oldest record(s) to preserve the newest 1,000 entries (~83 minutes at 5 s/reading).
+   - If Wi-Fi credentials are saved in NVS (`"cattle_wifi"`), the ESP32 connects at boot (up to `12,000 ms`) and retries in the background every `30,000 ms` if disconnected.
+   - Even when completely offline from external routers, users can connect to `CattleMonitor_Setup` (`http://192.168.4.1`) to view `/api/telemetry` updates every 1.5 seconds, calibrate the IMU, or update Wi-Fi credentials.
+4. **Offline Buffer Recovery (`No OTA` 1.875 MiB LittleFS Partition):**
+   - Upon Wi-Fi reconnection, Core 0 reads up to `DRAIN_PER_LOOP = 4` oldest lines chronologically (`peekOldestBufferedLine()`), `POST`s each to `/devices/<DEVICE_ID>/history.json`, and advances the cursor / removes finished chunk files (`popOldestBufferedLine()`) only after receiving HTTP `200`.
+   - Maximum **`MAX_BUFFERED_LINES = 3000`** entries (**~75 minutes** offline at `1.5 s/reading`). Under the preserve-oldest overflow policy, when `3,000` lines or the `8 KiB` LittleFS free-space floor is reached, older unsent records are preserved and overflow counts are logged to Serial rather than deleting old data.
 5. **Firebase Security Architecture:**
    - Production deployments should replace expired test-mode rules with `firebase/database.rules.json` and enable Firebase Authentication / device credentials so each device can write only to `/devices/<DEVICE_ID>/...`.

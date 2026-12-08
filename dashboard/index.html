@@ -1716,37 +1716,13 @@ header{
                     </div>
                 </div>
 
-                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;margin-bottom:12px;">
-                    <!-- Step 1: Sensor IMU Calibration -->
-                    <div style="background:var(--bg);padding:12px;border-radius:6px;border:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
-                        <div>
-                            <div style="font-weight:600;font-size:12px;color:var(--text);margin-bottom:4px;">1. Sensor Calibration (Gyroscope + Gravity)</div>
-                            <div style="font-size:11px;color:var(--muted);line-height:1.45;" data-i18n="imuStationaryInstruction">
-                                Keep the wearable completely stationary on a flat level surface during sensor calibration (1,000 samples). Calibration is automatically rejected if motion is detected.
-                            </div>
-                        </div>
-                        <button type="button" id="btnCalibrateImu" class="btn" style="padding:8px 14px;font-size:12px;background:#1f6feb;color:#fff;border-radius:5px;border:none;cursor:pointer;font-weight:600;" data-i18n="calibrateImuBtn">
-                            Calibrate IMU
-                        </button>
+                <div style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div style="font-size:12px;color:var(--muted);line-height:1.45;">
+                        🔒 <b style="color:var(--text);">Read-Only Public Calibration Status</b> — Remote hardware calibration (IMU, neutral reference, reset, and axis polarity) is restricted to authorized researchers and administrators.
                     </div>
-
-                    <!-- Step 2: Muzzle Reference Calibration -->
-                    <div style="background:var(--bg);padding:12px;border-radius:6px;border:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
-                        <div>
-                            <div style="font-weight:600;font-size:12px;color:var(--text);margin-bottom:4px;">2. Muzzle Wearable Reference Calibration</div>
-                            <div style="font-size:11px;color:var(--muted);line-height:1.45;" data-i18n="muzzleNeutralInstruction">
-                                Mount the wearable in its normal muzzle position and place the cow's head in its comfortable neutral position before calibrating the neutral reference.
-                            </div>
-                        </div>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <button type="button" id="btnCalibrateRef" class="btn" style="flex:1;padding:8px 12px;font-size:12px;background:#238636;color:#fff;border-radius:5px;border:none;cursor:pointer;font-weight:600;" data-i18n="calibrateRefBtn">
-                                Set Neutral Reference
-                            </button>
-                            <button type="button" id="btnResetCalibration" class="btn" style="padding:8px 12px;font-size:12px;background:var(--panel2);color:var(--text);border-radius:5px;border:1px solid var(--line);cursor:pointer;">
-                                ↺ Recalibrate / Reset
-                            </button>
-                        </div>
-                    </div>
+                    <a href="/admin/" style="padding:6px 12px;font-size:12px;background:#1f6feb;color:#fff;border-radius:5px;text-decoration:none;font-weight:600;white-space:nowrap;">
+                        Management Portal →
+                    </a>
                 </div>
 
                 <!-- Saved NVS Offsets Readout -->
@@ -1764,29 +1740,16 @@ header{
                 </div>
                 <div id="cowCalibrationContent" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:14px;margin-bottom:12px;">
-                        <!-- Axis Inversions & Local Override -->
+                        <!-- Read-Only Axis Polarity Status -->
                         <div style="background:var(--bg);padding:12px;border-radius:6px;border:1px solid var(--line);">
-                            <div style="font-weight:600;font-size:12px;color:var(--text);margin-bottom:8px;">📐 Mounting Axis Polarity (Saved to ESP32 NVS)</div>
+                            <div style="font-weight:600;font-size:12px;color:var(--text);margin-bottom:8px;">📐 Mounting Axis Polarity (Saved in ESP32 NVS)</div>
                             <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);">
-                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                                    <input type="checkbox" id="calibInvertPitch"> Invert Pitch Axis (Swaps Head Up &amp; Head Down)
-                                </label>
-                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                                    <input type="checkbox" id="calibInvertRoll"> Invert Roll Axis (Swaps Tilted Left &amp; Tilted Right)
-                                </label>
-                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                                    <input type="checkbox" id="calibInvertYaw"> Invert Turning Direction (Swaps Turning Left &amp; Right)
-                                </label>
+                                <div style="display:flex;justify-content:space-between;"><span>Pitch Axis (Head Up / Down):</span><b id="roInvertPitch" style="color:var(--text);">--</b></div>
+                                <div style="display:flex;justify-content:space-between;"><span>Roll Axis (Side Tilt L / R):</span><b id="roInvertRoll" style="color:var(--text);">--</b></div>
+                                <div style="display:flex;justify-content:space-between;"><span>Yaw Axis (Turning L / R):</span><b id="roInvertYaw" style="color:var(--text);">--</b></div>
                             </div>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);">
-                                <div>
-                                    <label style="color:var(--muted);display:block;margin-bottom:2px;">Local Pitch Offset (°):</label>
-                                    <input type="number" id="calibPitchOffset" step="0.5" value="0.0" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:4px 6px;">
-                                </div>
-                                <div>
-                                    <label style="color:var(--muted);display:block;margin-bottom:2px;">Local Roll Offset (°):</label>
-                                    <input type="number" id="calibRollOffset" step="0.5" value="0.0" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:4px 6px;">
-                                </div>
+                            <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);">
+                                To change axis polarity or trigger calibration, sign in via <a href="/admin/" style="color:#58a6ff;text-decoration:none;">/admin/</a>.
                             </div>
                         </div>
 
@@ -2567,7 +2530,6 @@ import {
     query,
     limitToLast,
     get,
-    set,
     off
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -3040,7 +3002,7 @@ en:{
     postureTilted: "Head / Halter Tilted Laterally",
     yawNotice: "⚠️ Note on Turning / Yaw: Turning angle represents relative heading estimated from gyroscope integration. Without an absolute magnetometer (compass), yaw will naturally drift over time.",
     imuLimitationsNotice: "ℹ️ Technical Note: MPU6050 measures inertial acceleration and angular velocity; it contains no GPS or magnetometer. Device tilt estimates reflect wearable enclosure posture, which infers animal head position when mounted on the halter/muzzle.",
-    liveFreshStatus: "Live (5s updates)",
+    liveFreshStatus: "Live (1.5s updates)",
     staleStatus: "Stale / Delayed",
     delayedStatus: "Update Delayed",
     secondsAgo: "s ago",
@@ -3477,7 +3439,7 @@ ta:{
     postureTilted: "பக்கவாட்டில் சாய்ந்துள்ளது",
     yawNotice: "⚠️ சுழற்சி / யாவ் குறிப்பு: காந்தமானி (காம்பஸ்) இல்லாததால், கைரோஸ்கோப் அடிப்படையிலான சுழற்சி கோணம் காலப்போக்கில் நகரும் (drift).",
     imuLimitationsNotice: "ℹ️ தொழில்நுட்ப குறிப்பு: MPU6050 இல் ஜிபிஎஸ் அல்லது திசைகாட்டி இல்லை. கணக்கிடப்பட்ட கோணங்கள் சாதனத்தின் நோக்குநிலையைக் குறிக்கின்றன, இது மாட்டின் தலையில் அணியும்போது விலங்கின் தோரணையை அனுமானிக்கிறது.",
-    liveFreshStatus: "நேரலை (5 நொடி புதுப்பிப்புகள்)",
+    liveFreshStatus: "நேரலை (1.5 நொடி புதுப்பிப்புகள்)",
     staleStatus: "பழையது / தாமதமானது",
     delayedStatus: "புதுப்பிப்பு தாமதமானது",
     secondsAgo: "நொடிகளுக்கு முன்",
@@ -3914,7 +3876,7 @@ hi:{
     postureTilted: "करवट या साइड झुकाव",
     yawNotice: "⚠️ घूर्णन / यॉ पर ध्यान दें: मैग्नेटोमीटर के बिना जाइरोस्कोप एकीकरण से गणना की गई दिशा समय के साथ ड्रिफ्ट हो सकती है।",
     imuLimitationsNotice: "ℹ️ तकनीकी नोट: MPU6050 में जीपीएस या कंपास नहीं है। यह डिवाइस ओरिएंटेशन है, जो कॉलर/हॉल्टर पर आधारित है।",
-    liveFreshStatus: "लाइव (5 सेकंड अपडेट)",
+    liveFreshStatus: "लाइव (1.5 सेकंड अपडेट)",
     staleStatus: "पुराना / विलंबित",
     delayedStatus: "अपडेट में देरी",
     secondsAgo: "सेकंड पहले",
@@ -4135,7 +4097,6 @@ let historyRef = null;
 
 let aiAnalysisRef = null;
 let calibStatusRef = null;
-let calibCmdRef = null;
 let esp32CalibStatus = null;
 
 let currentData = null;
@@ -4160,12 +4121,12 @@ let lastSeenTimestamp = null;
 let lastChangeAt = 0;
 let watchdogTimer = null;
 let deviceOnline = false;
-const OFFLINE_AFTER_MS = 15000;   // ESP32 pushes every 5s; 15s (3 periods) = clearly gone / offline
+const OFFLINE_AFTER_MS = 10000;   // ESP32 pushes every 1.5s; 10s (~6-7 periods) = clearly delayed / offline
 
 // How close (in seconds) a time-synced reading's timestamp must be to our
 // own wall clock to be trusted as "live" right away, without waiting for
-// a second push. 15s window accommodates standard 5s sampling interval with network latency.
-const LIVE_FRESHNESS_SECONDS = 15;
+// a second push. 10s window accommodates 1.5s sampling interval with network latency.
+const LIVE_FRESHNESS_SECONDS = 10;
 
 let historyData = [];
 let methaneThreshold = 300;
@@ -4174,7 +4135,7 @@ let modalChart = null;
 
 /* =========================================================
    COW HEAD ORIENTATION & MOTION ENGINE
-   (Complementary Filter, Calibration Offsets, Hysteresis, 5s Freshness, Horizon)
+   (Complementary Filter, Calibration Offsets, Hysteresis, 1.5s Freshness, Horizon)
 ========================================================= */
 
 const COW_ORIENTATION_STORAGE_KEY = "cattle_monitor_cow_calibration";
@@ -4243,86 +4204,15 @@ function toggleCowCalibration() {
 }
 
 function syncCalibrationInputs() {
-    const elPitch = document.getElementById("calibPitchOffset");
-    if (elPitch) elPitch.value = cowOrientationConfig.pitchOffset.toFixed(1);
-    const elRoll = document.getElementById("calibRollOffset");
-    if (elRoll) elRoll.value = cowOrientationConfig.rollOffset.toFixed(1);
-    const elInvPitch = document.getElementById("calibInvertPitch");
-    if (elInvPitch) elInvPitch.checked = !!(esp32CalibStatus ? esp32CalibStatus.invert_pitch : cowOrientationConfig.invertPitch);
-    const elInvRoll = document.getElementById("calibInvertRoll");
-    if (elInvRoll) elInvRoll.checked = !!(esp32CalibStatus ? esp32CalibStatus.invert_roll : cowOrientationConfig.invertRoll);
-    const elInvYaw = document.getElementById("calibInvertYaw");
-    if (elInvYaw) elInvYaw.checked = !!(esp32CalibStatus ? esp32CalibStatus.invert_yaw : cowOrientationConfig.invertYaw);
-}
-
-function updateCalibrationSettings() {
-    const elPitch = document.getElementById("calibPitchOffset");
-    if (elPitch) cowOrientationConfig.pitchOffset = parseFloat(elPitch.value) || 0.0;
-    const elRoll = document.getElementById("calibRollOffset");
-    if (elRoll) cowOrientationConfig.rollOffset = parseFloat(elRoll.value) || 0.0;
-    const elInvPitch = document.getElementById("calibInvertPitch");
-    if (elInvPitch) cowOrientationConfig.invertPitch = elInvPitch.checked;
-    const elInvRoll = document.getElementById("calibInvertRoll");
-    if (elInvRoll) cowOrientationConfig.invertRoll = elInvRoll.checked;
-    const elInvYaw = document.getElementById("calibInvertYaw");
-    if (elInvYaw) cowOrientationConfig.invertYaw = elInvYaw.checked;
-    cowOrientationConfig.isCalibrated = true;
-    saveCowCalibrationConfig();
-    updateCalibrationBadge();
-}
-
-function zeroCowOrientation() {
-    triggerEsp32Calibration("calibrate_reference");
-}
-
-function resetCowCalibration() {
-    cowOrientationConfig = { ...COW_ORIENTATION_DEFAULT_CONFIG };
-    try { localStorage.removeItem(COW_ORIENTATION_STORAGE_KEY); } catch (e) {}
-    syncCalibrationInputs();
-    updateCalibrationBadge();
-    triggerEsp32Calibration("reset_calibration");
-}
-
-async function triggerEsp32Calibration(action, extraFields = {}) {
-    const deviceId = (document.getElementById("deviceId")?.value || "").trim() || "cow_014";
-    const fb = document.getElementById("imuCalibFeedback");
-
-    if (!isConnected) {
-        if (fb) {
-            fb.textContent = "Connect to device first before triggering hardware calibration.";
-            fb.style.color = "#f1b636";
-        }
-        return;
-    }
-
-    const cmdId = Math.floor(Date.now() / 1000);
-    const payload = {
-        action,
-        command_id: cmdId,
-        status: "pending",
-        ...extraFields
-    };
-
-    if (fb) {
-        if (action === "calibrate_imu") {
-            fb.textContent = "⏳ Command sent to ESP32! Keep wearable completely stationary (~5s)...";
-        } else if (action === "calibrate_reference") {
-            fb.textContent = "⏳ Capturing neutral head reference on ESP32 (~5s)...";
-        } else {
-            fb.textContent = "⏳ Sending calibration update to ESP32...";
-        }
-        fb.style.color = "#79c0ff";
-    }
-
-    try {
-        await set(ref(db, `devices/${deviceId}/calibration_command`), payload);
-    } catch (err) {
-        console.error("Calibration command error:", err);
-        if (fb) {
-            fb.textContent = `⚠️ Could not write to Firebase (${err.message}). Trigger via http://cattle-monitor.local instead.`;
-            fb.style.color = "#ff7b72";
-        }
-    }
+    const p = !!(esp32CalibStatus ? esp32CalibStatus.invert_pitch : cowOrientationConfig.invertPitch);
+    const r = !!(esp32CalibStatus ? esp32CalibStatus.invert_roll : cowOrientationConfig.invertRoll);
+    const y = !!(esp32CalibStatus ? esp32CalibStatus.invert_yaw : cowOrientationConfig.invertYaw);
+    const elP = document.getElementById("roInvertPitch");
+    if (elP) elP.textContent = p ? "Inverted" : "Normal";
+    const elR = document.getElementById("roInvertRoll");
+    if (elR) elR.textContent = r ? "Inverted" : "Normal";
+    const elY = document.getElementById("roInvertYaw");
+    if (elY) elY.textContent = y ? "Inverted" : "Normal";
 }
 
 function renderEsp32CalibrationStatus(statusObj, currentTelemetry) {
@@ -4390,11 +4280,8 @@ function updateCalibrationBadge() {
     renderEsp32CalibrationStatus(esp32CalibStatus, currentData);
 }
 
-// Expose helpers on window for backward compatibility
+// Expose read-only helper on window for backward compatibility
 window.toggleCowCalibration = toggleCowCalibration;
-window.zeroCowOrientation = zeroCowOrientation;
-window.resetCowCalibration = resetCowCalibration;
-window.updateCalibrationSettings = updateCalibrationSettings;
 
 let cowOrientationState = {
     headPosition: "Head Level",     // "Head Up" | "Head Level" | "Head Down" | "Unknown"
@@ -4961,15 +4848,15 @@ function updateFreshnessDisplay() {
 
     const ageStr = formatTimeAgo(effectiveAgeSec);
 
-    // 4. Update top bar status: Live (<= 15s), Stale (16s - 45s), Offline (> 45s)
+    // 4. Update top bar status: Live (<= 10s), Stale (11s - 30s), Offline (> 30s)
     const dot = document.getElementById("statusDot");
     const label = document.getElementById("statusText");
 
-    if (effectiveAgeSec <= 15) {
+    if (effectiveAgeSec <= 10) {
         if (dot) dot.className = "dot live";
         if (label) label.textContent = `${t("liveStatusLive")} (${ageStr})`;
         deviceOnline = true;
-    } else if (effectiveAgeSec <= 45) {
+    } else if (effectiveAgeSec <= 30) {
         if (dot) dot.className = "dot stale";
         if (label) label.textContent = `${t("liveStatusStale")} (${ageStr})`;
         deviceOnline = false;
@@ -4985,10 +4872,10 @@ function updateFreshnessDisplay() {
     const lastUpdatedText = document.getElementById("mpuLastUpdatedText");
 
     if (freshnessBadge) {
-        freshnessBadge.className = "mpu-badge " + (effectiveAgeSec <= 15 ? "active" : effectiveAgeSec <= 45 ? "stale" : "offline");
+        freshnessBadge.className = "mpu-badge " + (effectiveAgeSec <= 10 ? "active" : effectiveAgeSec <= 30 ? "stale" : "offline");
     }
     if (freshnessText) {
-        const stateWord = effectiveAgeSec <= 15 ? t("liveFreshStatus") : effectiveAgeSec <= 45 ? t("delayedStatus") : t("staleStatus");
+        const stateWord = effectiveAgeSec <= 10 ? t("liveFreshStatus") : effectiveAgeSec <= 30 ? t("delayedStatus") : t("staleStatus");
         freshnessText.textContent = `${stateWord} (${ageStr})`;
     }
     if (lastUpdatedText) {
@@ -5289,7 +5176,6 @@ function connect(){
     if(historyRef) off(historyRef);
     if(aiAnalysisRef) off(aiAnalysisRef);
     if(calibStatusRef) off(calibStatusRef);
-    if(calibCmdRef) off(calibCmdRef);
     stopWatchdog();
 
     initialSnapshotTimestamp = null;
@@ -5340,26 +5226,11 @@ function connect(){
         );
 
     calibStatusRef = ref(db, `devices/${deviceId}/calibration_status`);
-    calibCmdRef = ref(db, `devices/${deviceId}/calibration_command`);
 
     onValue(calibStatusRef, snapshot => {
         const val = snapshot.val();
         if (val && typeof val === "object") {
             renderEsp32CalibrationStatus(val, currentData);
-        }
-    });
-
-    onValue(calibCmdRef, snapshot => {
-        const cmd = snapshot.val();
-        if (!cmd || typeof cmd !== "object") return;
-        const fb = document.getElementById("imuCalibFeedback");
-        if (!fb) return;
-        if (cmd.status === "completed") {
-            fb.textContent = `✓ ${cmd.message || "Calibration completed and saved to ESP32 NVS."}`;
-            fb.style.color = "#4cd964";
-        } else if (cmd.status === "rejected") {
-            fb.textContent = `✗ ${cmd.message || "Calibration rejected by ESP32."}`;
-            fb.style.color = "#ff7b72";
         }
     });
 
@@ -5664,7 +5535,6 @@ function disconnect(){
 
     }
     if(calibStatusRef){ off(calibStatusRef); }
-    if(calibCmdRef){ off(calibCmdRef); }
 
 
     currentRef = null;
@@ -5673,7 +5543,6 @@ function disconnect(){
 
     aiAnalysisRef = null;
     calibStatusRef = null;
-    calibCmdRef = null;
     esp32CalibStatus = null;
 
     currentData = null;
@@ -5780,25 +5649,6 @@ document
 
 document.getElementById("mpuCalibrationBadge")?.addEventListener("click", toggleCowCalibration);
 document.getElementById("calibDrawerToggle")?.addEventListener("click", toggleCowCalibration);
-document.getElementById("btnCalibrateImu")?.addEventListener("click", () => triggerEsp32Calibration("calibrate_imu"));
-document.getElementById("btnCalibrateRef")?.addEventListener("click", () => triggerEsp32Calibration("calibrate_reference"));
-document.getElementById("btnResetCalibration")?.addEventListener("click", resetCowCalibration);
-
-["calibInvertPitch", "calibInvertRoll", "calibInvertYaw"].forEach(id => {
-    document.getElementById(id)?.addEventListener("change", () => {
-        updateCalibrationSettings();
-        if (isConnected) {
-            triggerEsp32Calibration("set_axes", {
-                invert_pitch: !!document.getElementById("calibInvertPitch")?.checked,
-                invert_roll:  !!document.getElementById("calibInvertRoll")?.checked,
-                invert_yaw:   !!document.getElementById("calibInvertYaw")?.checked
-            });
-        }
-    });
-});
-["calibPitchOffset", "calibRollOffset"].forEach(id => {
-    document.getElementById(id)?.addEventListener("change", updateCalibrationSettings);
-});
 
 
 /* =========================================================
@@ -6754,26 +6604,11 @@ function formatIST(epoch) {
 }
 
 const CSV_COLUMNS = [
-    ["timestamp", "timestamp"],
     ["timestamp_ist", "timestamp_ist"],
     ["device_id", "device_id"],
     ["temperature", "temperature"],
     ["humidity", "humidity"],
-    ["mq4_adc", "mq4_adc"],
-    ["mq4_voltage", "mq4_voltage"],
-    ["mq4DO", "mq4DO"],
     ["methane_ppm", "methane_ppm"],
-    ["battery_v", "battery_v"],
-    ["battery_pct", "battery_pct"],
-    ["imu.ax", "imu.ax"],
-    ["imu.ay", "imu.ay"],
-    ["imu.az", "imu.az"],
-    ["imu.gx", "imu.gx"],
-    ["imu.gy", "imu.gy"],
-    ["imu.gz", "imu.gz"],
-    ["imu.roll", "imu.roll"],
-    ["imu.pitch", "imu.pitch"],
-    ["imu.yaw", "imu.yaw"],
     ["cow_head_position", "cow_head_position"],
     ["cow_side_tilt", "cow_side_tilt"],
     ["cow_head_turning", "cow_head_turning"],

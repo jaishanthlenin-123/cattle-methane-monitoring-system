@@ -6,8 +6,8 @@ Every device writes and reads under `/devices/<DEVICE_ID>` (default `DEVICE_ID =
 
 | Firebase Path | Producer | Consumer | Purpose |
 |---|---|---|---|
-| `/devices/<id>/current` | ESP32 (`PUT` every 5 s) | Dashboard (`onValue`) | Latest sensor snapshot |
-| `/devices/<id>/history/<pushKey>` | ESP32 (`POST` every 5 s & drain) | Dashboard (`limitToLast(60)` / full export) | Time-series historical archive |
+| `/devices/<id>/current` | ESP32 (`PUT` every 1.5 s) | Dashboard (`onValue`) | Latest sensor snapshot |
+| `/devices/<id>/history/<pushKey>` | ESP32 (`POST` every 1.5 s & drain) | Dashboard (`limitToLast(60)` / full export) | Time-series historical archive |
 | `/devices/<id>/ai_analysis` | External AI service (optional) | Dashboard (`onValue`) | Health/anomaly follow-up analysis |
 | `/devices/<id>/calibration_status` | ESP32 (`PUT` on boot & calibration) | Dashboard (`onValue`) | Saved NVS biases, neutral ref, status message |
 | `/devices/<id>/calibration_command` | Dashboard (`set`) / ESP32 (`GET`/`PUT`) | Both | Remote calibration trigger & execution result |
@@ -75,7 +75,7 @@ Every device writes and reads under `/devices/<DEVICE_ID>` (default `DEVICE_ID =
 
 ## Timestamp & Excel / CSV Export Handling (`dashboard/index.html`)
 
-- **CSV Export Columns (24 total):**
-  `timestamp`, `timestamp_ist`, `device_id`, `temperature`, `humidity`, `mq4_adc`, `mq4_voltage`, `mq4DO`, `methane_ppm`, `battery_v`, `battery_pct`, `imu.ax`, `imu.ay`, `imu.az`, `imu.gx`, `imu.gy`, `imu.gz`, `imu.roll`, `imu.pitch`, `imu.yaw`, `cow_head_position`, `cow_side_tilt`, `cow_head_turning`, `cow_movement_status`.
+- **CSV Export Columns (9 total):**
+  `timestamp_ist`, `device_id`, `temperature`, `humidity`, `methane_ppm`, `cow_head_position`, `cow_side_tilt`, `cow_head_turning`, `cow_movement_status`.
 - **IST Conversion (`formatIST()`):** Safely distinguishes Unix seconds (`< 1e11`) vs. milliseconds (`> 1e11`), flags pre-NTP boot timestamps (`< 1e12 ms`) as `Uptime: <n>s (Unsynced)`, and formats synced records in **Asia/Kolkata (UTC+05:30)** as `DD-MM-YYYY HH:MM:SS AM/PM`.
 - Exported files include a UTF-8 BOM (`\uFEFF`) so Excel opens Unicode headers and formatting cleanly.

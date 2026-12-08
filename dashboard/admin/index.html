@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cattle Monitor — Management &amp; Calibration Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg: #0f1419;
+    --panel: #161b22;
+    --panel2: #1c222b;
+    --line: #2a313c;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --green: #238636;
+    --green-text: #4cd964;
+    --warn: #f1b636;
+    --danger: #da3633;
+    --danger-text: #ff7b72;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+}
+.container {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+}
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 20px;
+}
+.brand h1 {
+    margin: 0;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.brand p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--text);
+}
+.pill.admin { border-color: rgba(31, 111, 235, 0.5); color: #79c0ff; }
+.pill.researcher { border-color: rgba(76, 217, 100, 0.5); color: var(--green-text); }
+.pill.warn { border-color: rgba(241, 182, 54, 0.5); color: var(--warn); }
+.panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 18px;
+}
+.panel-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 6px;
+}
+.panel-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0 0 14px;
+}
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+}
+.card {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+}
+.card h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+}
+.card p {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--muted);
+}
+label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+}
+input[type="text"],
+input[type="email"],
+input[type="password"],
+select {
+    width: 100%;
+    padding: 9px 11px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+}
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    color: #fff;
+    background: var(--accent);
+}
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.btn-green { background: var(--green); }
+.btn-danger { background: var(--danger); }
+.btn-ghost {
+    background: var(--panel2);
+    border-color: var(--line);
+    color: var(--text);
+}
+.mono {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+}
+.status-bar {
+    font-size: 12px;
+    padding: 9px 12px;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    margin-top: 10px;
+}
+.readout-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+}
+.readout-item {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+.readout-item span {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+}
+.table-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+.list-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 12px;
+}
+.check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text);
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+.check-row input { width: auto; }
+.hidden { display: none !important; }
+.login-box {
+    max-width: 420px;
+    margin: 48px auto;
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="topbar">
+        <div class="brand">
+            <h1>🔐 Cattle Monitor — Management &amp; Calibration</h1>
+            <p>Protected portal for device administration and authorized hardware calibration</p>
+        </div>
+        <div class="topbar-actions">
+            <a href="/" class="btn btn-ghost">← Public Dashboard</a>
+            <span id="userBadge" class="pill hidden">Signed out</span>
+            <span id="roleBadge" class="pill hidden">Role: --</span>
+            <button type="button" id="signOutBtn" class="btn btn-ghost hidden">Sign Out</button>
+        </div>
+    </div>
+
+    <!-- LOADING VIEW -->
+    <div id="loadingPanel" class="panel login-box hidden" style="text-align:center;">
+        <h2 class="panel-title">Checking Authorization…</h2>
+        <p class="panel-sub" style="margin-bottom:0;">Verifying Firebase session, role, and assigned devices.</p>
+    </div>
+
+    <!-- SIGN-IN VIEW -->
+    <div id="loginPanel" class="panel login-box">
+        <h2 class="panel-title">Researcher &amp; Administrator Sign-In</h2>
+        <p class="panel-sub">Public monitoring remains open at <a href="/" style="color:#58a6ff;">the main dashboard</a>. Sign in with Firebase Email/Password to send calibration commands or manage devices.</p>
+        <form id="loginForm">
+            <div style="margin-bottom:12px;">
+                <label for="loginEmail">Email</label>
+                <input type="email" id="loginEmail" required autocomplete="username" placeholder="researcher@example.com">
+            </div>
+            <div style="margin-bottom:14px;">
+                <label for="loginPassword">Password</label>
+                <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Enter password">
+            </div>
+            <button type="submit" id="loginBtn" class="btn" style="width:100%;">Sign In</button>
+        </form>
+        <div id="loginError" class="status-bar hidden" style="color:var(--danger-text);"></div>
+    </div>
+
+    <!-- UNAUTHORIZED / NO ROLE VIEW -->
+    <div id="noRolePanel" class="panel hidden">
+        <h2 class="panel-title" style="color:var(--warn);">Account Signed In — Role Not Assigned</h2>
+        <p class="panel-sub">Your Firebase Auth UID is <code id="noRoleUid" class="mono"></code>. An administrator must grant <code class="mono">admin</code> or <code class="mono">researcher</code> access under <code class="mono">/user_roles/{uid}</code> before management or calibration controls become available.</p>
+    </div>
+
+    <!-- PROTECTED WORKSPACE -->
+    <div id="workspace" class="hidden">
+        <!-- DEVICE SELECTOR -->
+        <div class="panel">
+            <h2 class="panel-title">Active Device</h2>
+            <p class="panel-sub">Select a device you are authorized to manage or calibrate.</p>
+            <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+                <div style="flex:1;min-width:220px;">
+                    <label for="deviceSelect">Assigned / Registered Devices</label>
+                    <select id="deviceSelect"></select>
+                </div>
+                <span id="deviceAuthHint" class="pill">--</span>
+            </div>
+            <div id="noDevicesMsg" class="status-bar hidden" style="color:var(--warn);">
+                No devices are assigned to your account yet. Ask an administrator to assign a device under <code>/device_access</code> and <code>/user_devices</code>.
+            </div>
+        </div>
+
+        <!-- CALIBRATION CONTROLS -->
+        <div id="calibrationPanel" class="panel hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div>
+                    <h2 class="panel-title">🎯 IMU &amp; Muzzle Reference Calibration</h2>
+                    <p class="panel-sub" style="margin-bottom:0;">Commands write <code class="mono">status: "pending"</code> to <code class="mono">/devices/&lt;id&gt;/calibration_command</code>; the ESP32 applies them and updates NVS.</p>
+                </div>
+                <span id="calibStatusPill" class="pill">--</span>
+            </div>
+
+            <div class="readout-grid">
+                <div class="readout-item"><span>Gyro Bias (rad/s)</span><b id="calGyroBias" class="mono">--</b></div>
+                <div class="readout-item"><span>Accel Bias (m/s²)</span><b id="calAccelBias" class="mono">--</b></div>
+                <div class="readout-item"><span>Neutral Reference (°)</span><b id="calNeutralRef" class="mono">--</b></div>
+                <div class="readout-item"><span>Latest Telemetry</span><b id="calLatestTs" class="mono">--</b></div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <h3>1. Sensor Calibration (Gyroscope + Gravity)</h3>
+                    <p>Place the wearable completely stationary on a flat level surface (1,000 samples). Motion automatically rejects calibration.</p>
+                    <button type="button" id="btnCalibrateImu" class="btn">Calibrate IMU</button>
+                </div>
+                <div class="card">
+                    <h3>2. Muzzle Reference &amp; Reset</h3>
+                    <p>Mount on the cow's muzzle in neutral head posture before capturing reference angles, or reset offsets to factory defaults.</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" id="btnCalibrateRef" class="btn btn-green">Set Neutral Reference</button>
+                        <button type="button" id="btnResetCalib" class="btn btn-ghost">↺ Reset Calibration</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+                <h3>3. Mounting Axis Polarity (Saved in ESP32 NVS)</h3>
+                <p>Adjust physical orientation signs if the enclosure is mounted inverted or rotated.</p>
+                <label class="check-row"><input type="checkbox" id="chkInvertPitch"> Invert Pitch Axis (Head Up / Head Down)</label>
+                <label class="check-row"><input type="checkbox" id="chkInvertRoll"> Invert Roll Axis (Tilted Left / Right)</label>
+                <label class="check-row"><input type="checkbox" id="chkInvertYaw"> Invert Yaw Direction (Turning Left / Right)</label>
+                <button type="button" id="btnSaveAxes" class="btn btn-ghost">Save Axis Polarity to ESP32</button>
+            </div>
+
+            <div id="calibFeedback" class="status-bar">Ready.</div>
+        </div>
+
+        <!-- ADMIN ONLY: DEVICE & RESEARCHER MANAGEMENT -->
+        <div id="adminPanel" class="hidden">
+            <div class="panel">
+                <h2 class="panel-title">🐄 Registered Devices (Admin)</h2>
+                <p class="panel-sub">Manage metadata in <code class="mono">/registered_devices</code>. For new ESP32 hardware, also create its Email/Password user in Firebase Console → Authentication and map <code class="mono">/device_uids/&lt;authUid&gt;: "&lt;deviceId&gt;"</code>.</p>
+                <form id="registerDeviceForm" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;align-items:end;">
+                    <div>
+                        <label for="newDeviceId">Device ID</label>
+                        <input type="text" id="newDeviceId" required placeholder="e.g. cow_015" pattern="[a-zA-Z0-9_-]{2,32}">
+                    </div>
+                    <div>
+                        <label for="newDeviceLabel">Display Label</label>
+                        <input type="text" id="newDeviceLabel" required placeholder="e.g. Holstein Cow #15">
+                    </div>
+                    <div>
+                        <label for="newDeviceNotes">Notes (Optional)</label>
+                        <input type="text" id="newDeviceNotes" placeholder="Barn / Halter notes">
+                    </div>
+                    <button type="submit" class="btn btn-green">Save Device</button>
+                </form>
+                <div id="registeredDevicesList" class="table-list"></div>
+            </div>
+
+            <div class="panel">
+                <h2 class="panel-title">👩‍🔬 Researcher Device Assignments (Admin)</h2>
+                <p class="panel-sub">Assign or revoke researcher access atomically across <code class="mono">/device_access</code> and <code class="mono">/user_devices</code>.</p>
+                <form id="assignResearcherForm" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:10px;align-items:end;">
+                    <div>
+                        <label for="assignUidInput">Researcher UID (or pick from signed-in profiles)</label>
+                        <input type="text" id="assignUidInput" required placeholder="Firebase Auth UID">
+                    </div>
+                    <div>
+                        <label for="assignProfileSelect">Known User Profiles</label>
+                        <select id="assignProfileSelect">
+                            <option value="">-- Select signed-in user --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="assignDeviceSelect">Device ID</label>
+                        <select id="assignDeviceSelect"></select>
+                    </div>
+                    <button type="submit" class="btn">Assign Researcher</button>
+                </form>
+                <div id="assignmentsList" class="table-list"></div>
+                <h3 style="margin:16px 0 4px;font-size:13px;">Signed-In Users &amp; Roles</h3>
+                <div id="usersDirectoryList" class="table-list"></div>
+                <div id="adminFeedback" class="status-bar">Admin tools ready.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+    getAuth,
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+    getDatabase,
+    ref,
+    get,
+    set,
+    update,
+    remove,
+    onValue,
+    off
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyD14kw2FoKGq8mF21H8gKe6VNGiVsz3CnA",
+    authDomain: "cattle-moniter.firebaseapp.com",
+    databaseURL: "https://cattle-moniter-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "cattle-moniter",
+    storageBucket: "cattle-moniter.firebasestorage.app",
+    messagingSenderId: "248860963204",
+    appId: "1:248860963204:web:b26188dbd6957767e5edd1"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+let currentUser = null;
+let currentRole = null;
+let activeDeviceId = null;
+let activeListeners = [];
+let adminListeners = [];
+
+const el = id => document.getElementById(id);
+
+function clearListeners(list) {
+    while (list.length > 0) {
+        const refObj = list.pop();
+        try { off(refObj); } catch (_) {}
+    }
+}
+
+function setFeedback(id, text, color = "var(--text)") {
+    const node = el(id);
+    if (!node) return;
+    node.textContent = text;
+    node.style.color = color;
+}
+
+el("loginForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const email = el("loginEmail").value.trim();
+    const pass = el("loginPassword").value;
+    el("loginError").classList.add("hidden");
+    el("loginBtn").disabled = true;
+    try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        el("loginPassword").value = "";
+    } catch (err) {
+        el("loginError").textContent = `Sign-in failed: ${err.message}`;
+        el("loginError").classList.remove("hidden");
+    } finally {
+        el("loginBtn").disabled = false;
+    }
+});
+
+el("signOutBtn").addEventListener("click", async () => {
+    clearListeners(activeListeners);
+    clearListeners(adminListeners);
+    await signOut(auth);
+});
+
+onAuthStateChanged(auth, async user => {
+    clearListeners(activeListeners);
+    clearListeners(adminListeners);
+    currentUser = user;
+    currentRole = null;
+    activeDeviceId = null;
+
+    if (!user) {
+        cachedProfiles = {};
+        cachedDevices = {};
+        cachedRoles = {};
+        el("deviceSelect").innerHTML = "";
+        el("registeredDevicesList").innerHTML = "";
+        el("assignmentsList").innerHTML = "";
+        el("usersDirectoryList").innerHTML = "";
+        el("loadingPanel").classList.add("hidden");
+        el("loginPanel").classList.remove("hidden");
+        el("noRolePanel").classList.add("hidden");
+        el("workspace").classList.add("hidden");
+        el("userBadge").classList.add("hidden");
+        el("roleBadge").classList.add("hidden");
+        el("signOutBtn").classList.add("hidden");
+        return;
+    }
+
+    el("loginPanel").classList.add("hidden");
+    el("noRolePanel").classList.add("hidden");
+    el("workspace").classList.add("hidden");
+    el("loadingPanel").classList.remove("hidden");
+    el("userBadge").textContent = user.email || user.uid;
+    el("userBadge").classList.remove("hidden");
+    el("signOutBtn").classList.remove("hidden");
+
+    // Store self profile so admins can select researchers by email
+    try {
+        await set(ref(db, `user_profiles/${user.uid}`), {
+            email: user.email || user.uid,
+            updated_at: Math.floor(Date.now() / 1000)
+        });
+    } catch (err) {
+        console.warn("Profile sync skipped:", err.message);
+    }
+
+    try {
+        const roleSnap = await get(ref(db, `user_roles/${user.uid}`));
+        currentRole = roleSnap.exists() ? roleSnap.val() : null;
+    } catch (err) {
+        currentRole = null;
+    }
+
+    el("loadingPanel").classList.add("hidden");
+
+    if (currentRole !== "admin" && currentRole !== "researcher") {
+        el("roleBadge").textContent = "Role: Unassigned";
+        el("roleBadge").className = "pill warn";
+        el("roleBadge").classList.remove("hidden");
+        el("noRoleUid").textContent = user.uid;
+        el("noRolePanel").classList.remove("hidden");
+        el("workspace").classList.add("hidden");
+        return;
+    }
+
+    el("noRolePanel").classList.add("hidden");
+    el("workspace").classList.remove("hidden");
+    el("roleBadge").textContent = `Role: ${currentRole}`;
+    el("roleBadge").className = `pill ${currentRole}`;
+    el("roleBadge").classList.remove("hidden");
+
+    if (currentRole === "admin") {
+        el("adminPanel").classList.remove("hidden");
+        initAdminWatchers();
+    } else {
+        el("adminPanel").classList.add("hidden");
+        initResearcherDeviceList(user.uid);
+    }
+});
+
+function populateDeviceDropdown(deviceIds) {
+    const sel = el("deviceSelect");
+    const prev = sel.value;
+    sel.innerHTML = "";
+
+    if (!deviceIds || deviceIds.length === 0) {
+        el("noDevicesMsg").classList.remove("hidden");
+        el("calibrationPanel").classList.add("hidden");
+        el("deviceAuthHint").textContent = "0 devices";
+        clearListeners(activeListeners);
+        activeDeviceId = null;
+        return;
+    }
+
+    el("noDevicesMsg").classList.add("hidden");
+    el("calibrationPanel").classList.remove("hidden");
+    el("deviceAuthHint").textContent = `${deviceIds.length} device(s)`;
+
+    deviceIds.forEach(id => {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id;
+        sel.appendChild(opt);
+    });
+
+    sel.value = deviceIds.includes(prev) ? prev : deviceIds[0];
+    bindDeviceWatchers(sel.value);
+}
+
+el("deviceSelect").addEventListener("change", () => {
+    bindDeviceWatchers(el("deviceSelect").value);
+});
+
+function initResearcherDeviceList(uid) {
+    const uDevRef = ref(db, `user_devices/${uid}`);
+    activeListeners.push(uDevRef);
+    onValue(uDevRef, snap => {
+        const val = snap.val() || {};
+        const ids = Object.keys(val).filter(k => val[k] === true).sort();
+        populateDeviceDropdown(ids);
+    }, err => {
+        setFeedback("calibFeedback", `Error loading assigned devices: ${err.message}`, "var(--danger-text)");
+    });
+}
+
+function bindDeviceWatchers(deviceId) {
+    clearListeners(activeListeners.filter(r => r._isDeviceSub));
+    activeListeners = activeListeners.filter(r => !r._isDeviceSub);
+    activeDeviceId = deviceId;
+    if (!deviceId) return;
+
+    const calStatusRef = ref(db, `devices/${deviceId}/calibration_status`);
+    const calCmdRef = ref(db, `devices/${deviceId}/calibration_command`);
+    const curRef = ref(db, `devices/${deviceId}/current`);
+    calStatusRef._isDeviceSub = true;
+    calCmdRef._isDeviceSub = true;
+    curRef._isDeviceSub = true;
+    activeListeners.push(calStatusRef, calCmdRef, curRef);
+
+    onValue(calStatusRef, snap => {
+        const s = snap.val();
+        if (!s || typeof s !== "object") {
+            el("calibStatusPill").textContent = "No Status";
+            el("calibStatusPill").className = "pill warn";
+            return;
+        }
+        const ok = Boolean(s.imu_calibrated && s.ref_calibrated);
+        el("calibStatusPill").textContent = s.status || (ok ? "Calibrated" : "Partial / Uncalibrated");
+        el("calibStatusPill").className = ok ? "pill researcher" : "pill warn";
+        if (typeof s.gx_bias === "number") {
+            el("calGyroBias").textContent = `${s.gx_bias.toFixed(4)}, ${s.gy_bias.toFixed(4)}, ${s.gz_bias.toFixed(4)}`;
+        }
+        if (typeof s.ax_bias === "number") {
+            el("calAccelBias").textContent = `${s.ax_bias.toFixed(3)}, ${s.ay_bias.toFixed(3)}, ${s.az_bias.toFixed(3)} (×${(s.acc_scale || 1).toFixed(3)})`;
+        }
+        if (typeof s.ref_pitch === "number") {
+            el("calNeutralRef").textContent = `Pitch ${s.ref_pitch.toFixed(1)}°, Roll ${s.ref_roll.toFixed(1)}°`;
+        }
+        el("chkInvertPitch").checked = Boolean(s.invert_pitch);
+        el("chkInvertRoll").checked = Boolean(s.invert_roll);
+        el("chkInvertYaw").checked = Boolean(s.invert_yaw);
+        if (s.message) {
+            setFeedback("calibFeedback", `ESP32 Status: ${s.message}`, ok ? "var(--green-text)" : "var(--text)");
+        }
+    });
+
+    onValue(calCmdRef, snap => {
+        const cmd = snap.val();
+        if (!cmd || typeof cmd !== "object") return;
+        if (cmd.status === "pending") {
+            setFeedback("calibFeedback", `⏳ Pending command (${cmd.action}) waiting for ESP32...`, "#79c0ff");
+        } else if (cmd.status === "completed") {
+            setFeedback("calibFeedback", `✓ ${cmd.message || "Calibration completed."}`, "var(--green-text)");
+        } else if (cmd.status === "rejected") {
+            setFeedback("calibFeedback", `✗ ${cmd.message || "Calibration rejected."}`, "var(--danger-text)");
+        }
+    });
+
+    onValue(curRef, snap => {
+        const cur = snap.val();
+        if (!cur || typeof cur !== "object" || typeof cur.timestamp !== "number") {
+            el("calLatestTs").textContent = "--";
+            return;
+        }
+        const ms = cur.timestamp < 1e11 ? cur.timestamp * 1000 : cur.timestamp;
+        el("calLatestTs").textContent = ms < 1e12 ? `Uptime ${cur.timestamp}s` : new Date(ms).toLocaleString();
+    });
+}
+
+async function sendCalibrationCommand(action, extraFields = {}) {
+    if (!activeDeviceId || !currentUser) return;
+    const payload = {
+        action,
+        command_id: Math.floor(Date.now() / 1000),
+        status: "pending",
+        requested_by: currentUser.uid,
+        ...extraFields
+    };
+    setFeedback("calibFeedback", `⏳ Sending "${action}" to ${activeDeviceId}...`, "#79c0ff");
+    try {
+        await set(ref(db, `devices/${activeDeviceId}/calibration_command`), payload);
+    } catch (err) {
+        setFeedback("calibFeedback", `✗ Write denied or failed: ${err.message}`, "var(--danger-text)");
+    }
+}
+
+el("btnCalibrateImu").addEventListener("click", () => {
+    if (!window.confirm(`Send "Calibrate IMU" to ${activeDeviceId}? Keep the wearable completely stationary on a flat level surface for ~5 seconds.`)) return;
+    sendCalibrationCommand("calibrate_imu");
+});
+el("btnCalibrateRef").addEventListener("click", () => {
+    if (!window.confirm(`Capture current neutral head posture as the reference zero for ${activeDeviceId}?`)) return;
+    sendCalibrationCommand("calibrate_reference");
+});
+el("btnResetCalib").addEventListener("click", () => {
+    if (!window.confirm(`Reset saved IMU and neutral reference calibration offsets on ${activeDeviceId}?`)) return;
+    sendCalibrationCommand("reset_calibration");
+});
+el("btnSaveAxes").addEventListener("click", () => {
+    if (!window.confirm(`Update mounting axis polarity on ${activeDeviceId} and save to ESP32 NVS?`)) return;
+    sendCalibrationCommand("set_axes", {
+        invert_pitch: el("chkInvertPitch").checked,
+        invert_roll: el("chkInvertRoll").checked,
+        invert_yaw: el("chkInvertYaw").checked
+    });
+});
+
+/* =========================================================
+   ADMIN MANAGEMENT WATCHERS & HANDLERS
+========================================================= */
+let cachedProfiles = {};
+let cachedDevices = {};
+let cachedRoles = {};
+
+function initAdminWatchers() {
+    const regRef = ref(db, "registered_devices");
+    const profRef = ref(db, "user_profiles");
+    const accRef = ref(db, "device_access");
+    const rolesRef = ref(db, "user_roles");
+    adminListeners.push(regRef, profRef, accRef, rolesRef);
+
+    onValue(regRef, snap => {
+        cachedDevices = snap.val() || {};
+        const ids = Object.keys(cachedDevices).sort();
+        populateDeviceDropdown(ids.length > 0 ? ids : ["cow_014"]);
+        renderRegisteredDevices(cachedDevices);
+        syncAssignDeviceDropdown(ids.length > 0 ? ids : ["cow_014"]);
+    });
+
+    onValue(profRef, snap => {
+        cachedProfiles = snap.val() || {};
+        const sel = el("assignProfileSelect");
+        sel.innerHTML = "";
+        const def = document.createElement("option");
+        def.value = "";
+        def.textContent = "-- Select signed-in user --";
+        sel.appendChild(def);
+        Object.keys(cachedProfiles).sort().forEach(uid => {
+            const opt = document.createElement("option");
+            opt.value = uid;
+            opt.textContent = `${cachedProfiles[uid]?.email || uid} (${uid.slice(0, 8)}…)`;
+            sel.appendChild(opt);
+        });
+        renderUsersDirectory();
+    });
+
+    onValue(rolesRef, snap => {
+        cachedRoles = snap.val() || {};
+        renderUsersDirectory();
+    });
+
+    onValue(accRef, snap => {
+        renderAssignments(snap.val() || {});
+    });
+}
+
+function renderUsersDirectory() {
+    const list = el("usersDirectoryList");
+    if (!list) return;
+    list.innerHTML = "";
+    const uids = Array.from(new Set([...Object.keys(cachedProfiles), ...Object.keys(cachedRoles)])).sort();
+    if (uids.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "list-row";
+        empty.textContent = "No user profiles or roles recorded yet.";
+        list.appendChild(empty);
+        return;
+    }
+    uids.forEach(uid => {
+        const row = document.createElement("div");
+        row.className = "list-row";
+        const info = document.createElement("div");
+        const email = cachedProfiles[uid]?.email || "(not signed in to /admin/ yet)";
+        const role = cachedRoles[uid] || "unassigned";
+        const b = document.createElement("b");
+        b.textContent = `${email} — role: ${role} `;
+        const code = document.createElement("code");
+        code.className = "mono";
+        code.textContent = uid;
+        info.append(b, code);
+        row.appendChild(info);
+        list.appendChild(row);
+    });
+}
+
+el("assignProfileSelect").addEventListener("change", () => {
+    if (el("assignProfileSelect").value) {
+        el("assignUidInput").value = el("assignProfileSelect").value;
+    }
+});
+
+function syncAssignDeviceDropdown(deviceIds) {
+    const sel = el("assignDeviceSelect");
+    const prev = sel.value;
+    sel.innerHTML = "";
+    deviceIds.forEach(id => {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id;
+        sel.appendChild(opt);
+    });
+    if (deviceIds.includes(prev)) sel.value = prev;
+}
+
+function renderRegisteredDevices(devicesMap) {
+    const list = el("registeredDevicesList");
+    list.innerHTML = "";
+    const ids = Object.keys(devicesMap).sort();
+    if (ids.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "list-row";
+        empty.textContent = "No devices registered in /registered_devices yet. Register cow_014 above.";
+        list.appendChild(empty);
+        return;
+    }
+
+    ids.forEach(id => {
+        const item = devicesMap[id] || {};
+        const row = document.createElement("div");
+        row.className = "list-row";
+
+        const info = document.createElement("div");
+        const title = document.createElement("b");
+        title.textContent = `${id} — ${item.label || "Unnamed"}`;
+        const meta = document.createElement("div");
+        meta.style.color = "var(--muted)";
+        meta.textContent = item.notes || "No notes";
+        info.append(title, meta);
+
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "btn btn-danger";
+        rmBtn.textContent = "Remove";
+        rmBtn.addEventListener("click", async () => {
+            if (!window.confirm(`Remove "${id}" from /registered_devices? (Telemetry under /devices/${id} is preserved.)`)) return;
+            try {
+                await remove(ref(db, `registered_devices/${id}`));
+                setFeedback("adminFeedback", `Removed ${id} from /registered_devices.`, "var(--warn)");
+            } catch (err) {
+                setFeedback("adminFeedback", `Failed to remove ${id}: ${err.message}`, "var(--danger-text)");
+            }
+        });
+
+        row.append(info, rmBtn);
+        list.appendChild(row);
+    });
+}
+
+function renderAssignments(accessMap) {
+    const list = el("assignmentsList");
+    list.innerHTML = "";
+    const rows = [];
+    Object.keys(accessMap).sort().forEach(devId => {
+        const users = (accessMap[devId] && accessMap[devId].users) || {};
+        Object.keys(users).sort().forEach(uid => {
+            if (users[uid] === true) rows.push({ devId, uid });
+        });
+    });
+
+    if (rows.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "list-row";
+        empty.textContent = "No researcher assignments configured yet.";
+        list.appendChild(empty);
+        return;
+    }
+
+    rows.forEach(({ devId, uid }) => {
+        const row = document.createElement("div");
+        row.className = "list-row";
+
+        const info = document.createElement("div");
+        const email = cachedProfiles[uid]?.email;
+        const b = document.createElement("b");
+        b.textContent = `${devId} ← ${email ? `${email} ` : ""}`;
+        const code = document.createElement("code");
+        code.className = "mono";
+        code.textContent = uid;
+        info.append(b, code);
+
+        const revokeBtn = document.createElement("button");
+        revokeBtn.type = "button";
+        revokeBtn.className = "btn btn-danger";
+        revokeBtn.textContent = "Revoke";
+        revokeBtn.addEventListener("click", async () => {
+            if (!window.confirm(`Revoke ${uid} access to ${devId}?`)) return;
+            try {
+                await update(ref(db), {
+                    [`device_access/${devId}/users/${uid}`]: null,
+                    [`user_devices/${uid}/${devId}`]: null
+                });
+                setFeedback("adminFeedback", `Revoked ${uid} from ${devId}.`, "var(--warn)");
+            } catch (err) {
+                setFeedback("adminFeedback", `Failed to revoke access: ${err.message}`, "var(--danger-text)");
+            }
+        });
+
+        row.append(info, revokeBtn);
+        list.appendChild(row);
+    });
+}
+
+el("registerDeviceForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const deviceId = el("newDeviceId").value.trim();
+    const label = el("newDeviceLabel").value.trim();
+    const notes = el("newDeviceNotes").value.trim();
+    if (!deviceId) return;
+
+    try {
+        await set(ref(db, `registered_devices/${deviceId}`), {
+            device_id: deviceId,
+            label,
+            notes,
+            updated_at: Math.floor(Date.now() / 1000)
+        });
+        el("newDeviceId").value = "";
+        el("newDeviceLabel").value = "";
+        el("newDeviceNotes").value = "";
+        setFeedback("adminFeedback", `Saved device "${deviceId}". Remember to map /device_uids/<esp32_uid>: "${deviceId}" in Firebase Console.`, "var(--green-text)");
+    } catch (err) {
+        setFeedback("adminFeedback", `Device save failed: ${err.message}`, "var(--danger-text)");
+    }
+});
+
+el("assignResearcherForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const uid = el("assignUidInput").value.trim();
+    const devId = el("assignDeviceSelect").value;
+    if (!uid || !devId) return;
+
+    try {
+        await update(ref(db), {
+            [`device_access/${devId}/users/${uid}`]: true,
+            [`user_devices/${uid}/${devId}`]: true
+        });
+        setFeedback("adminFeedback", `Assigned ${uid} to ${devId}.`, "var(--green-text)");
+    } catch (err) {
+        setFeedback("adminFeedback", `Assignment failed: ${err.message}`, "var(--danger-text)");
+    }
+});
+</script>
+</body>
+</html>

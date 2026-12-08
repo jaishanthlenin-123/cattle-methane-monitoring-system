@@ -2,32 +2,89 @@
   "rules": {
     ".read": false,
     ".write": false,
+
+    "device_uids": {
+      ".read": false,
+      ".write": false
+    },
+
+    "user_roles": {
+      ".read": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+
+    "user_profiles": {
+      ".read": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['email']) && newData.child('email').isString() && newData.child('email').val().length <= 120"
+      }
+    },
+
+    "registered_devices": {
+      ".read": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+      "$deviceId": {
+        ".read": "auth != null && root.child('device_access').child($deviceId).child('users').child(auth.uid).val() == true",
+        ".write": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+        ".validate": "!newData.exists() || (newData.hasChildren(['device_id']) && newData.child('device_id').val() == $deviceId)"
+      }
+    },
+
+    "user_devices": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid == $uid || root.child('user_roles').child(auth.uid).val() == 'admin')",
+        "$deviceId": {
+          ".write": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+          ".validate": "!newData.exists() || newData.val() === true"
+        }
+      }
+    },
+
+    "device_access": {
+      ".read": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+      "$deviceId": {
+        "users": {
+          "$uid": {
+            ".read": "auth != null && auth.uid == $uid",
+            ".write": "auth != null && root.child('user_roles').child(auth.uid).val() == 'admin'",
+            ".validate": "!newData.exists() || newData.val() === true"
+          }
+        }
+      }
+    },
+
     "devices": {
       "$deviceId": {
         "current": {
-          ".read": "auth != null",
-          ".write": "auth != null && auth.uid == $deviceId",
+          ".read": true,
+          ".write": "auth != null && root.child('device_uids').child(auth.uid).val() == $deviceId",
           ".validate": "newData.hasChildren(['device_id', 'timestamp']) && newData.child('device_id').val() == $deviceId"
         },
         "history": {
-          ".read": "auth != null",
+          ".read": true,
+          ".indexOn": ["timestamp"],
           "$recordId": {
-            ".write": "auth != null && auth.uid == $deviceId",
+            ".write": "auth != null && root.child('device_uids').child(auth.uid).val() == $deviceId && !data.exists()",
             ".validate": "newData.hasChildren(['device_id', 'timestamp']) && newData.child('device_id').val() == $deviceId"
           }
         },
         "ai_analysis": {
-          ".read": "auth != null",
+          ".read": true,
           ".write": false
         },
         "calibration_status": {
-          ".read": "auth != null",
-          ".write": "auth != null && auth.uid == $deviceId"
+          ".read": true,
+          ".write": "auth != null && root.child('device_uids').child(auth.uid).val() == $deviceId",
+          ".validate": "newData.hasChildren(['imu_calibrated', 'ref_calibrated', 'timestamp'])"
         },
         "calibration_command": {
-          ".read": "auth != null",
-          ".write": "auth != null",
-          ".validate": "newData.hasChildren(['action', 'command_id', 'status'])"
+          ".read": "auth != null && (root.child('user_roles').child(auth.uid).val() == 'admin' || root.child('device_access').child($deviceId).child('users').child(auth.uid).val() == true || root.child('device_uids').child(auth.uid).val() == $deviceId)",
+          ".write": "auth != null && (((root.child('user_roles').child(auth.uid).val() == 'admin' || root.child('device_access').child($deviceId).child('users').child(auth.uid).val() == true) && newData.child('status').val() == 'pending') || (root.child('device_uids').child(auth.uid).val() == $deviceId && data.child('status').val() == 'pending' && newData.child('command_id').val() == data.child('command_id').val() && newData.child('action').val() == data.child('action').val() && (newData.child('status').val() == 'completed' || newData.child('status').val() == 'rejected')))",
+          ".validate": "newData.hasChildren(['action', 'command_id', 'status']) && newData.child('command_id').isNumber() && (newData.child('action').val() == 'calibrate_imu' || newData.child('action').val() == 'calibrate_reference' || newData.child('action').val() == 'reset_calibration' || newData.child('action').val() == 'set_axes') && (newData.child('status').val() == 'pending' || newData.child('status').val() == 'completed' || newData.child('status').val() == 'rejected')"
         }
       }
     }

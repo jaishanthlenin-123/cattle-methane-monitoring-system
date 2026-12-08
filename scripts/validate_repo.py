@@ -132,8 +132,39 @@ def check_firebase_config(fb_json_path):
     print(f"[PASS] Firebase hosting target verified: {public_dir}/index.html")
 
 
+    rules_rel = cfg.get("database", {}).get("rules")
+    if rules_rel:
+        rules_path = os.path.join(ROOT, rules_rel)
+        assert os.path.isfile(rules_path), f"Missing {rules_path} referenced by firebase.json"
+        with open(rules_path, "r", encoding="utf-8") as rf:
+            json.load(rf)
+        print(f"[PASS] Firebase database rules JSON verified: {rules_rel}")
+
+
+def check_security_invariants():
+    ino_text = open(os.path.join(ROOT, "firmware", "main", "main.ino"), "r", encoding="utf-8").read()
+    assert "setInsecure(" not in ino_text, "Insecure TLS setInsecure() must not appear in firmware/main/main.ino"
+    assert "setCACert(" in ino_text, "Expected setCACert() TLS verification in firmware/main/main.ino"
+    print("[PASS] Firmware TLS verification check: no setInsecure(), setCACert() present")
+
+    pub_text = open(os.path.join(ROOT, "dashboard", "index.html"), "r", encoding="utf-8").read()
+    assert "firebase-auth.js" not in pub_text, "Public dashboard must not import firebase-auth.js"
+    assert "calibration_command" not in pub_text, "Public dashboard must not read/write calibration_command"
+    for write_pat in [r"\bset\s*\(\s*ref\s*\(", r"\bupdate\s*\(\s*ref\s*\(", r"\bpush\s*\(\s*ref\s*\(", r"\bremove\s*\(\s*ref\s*\("]:
+        assert not re.search(write_pat, pub_text), f"Public dashboard must remain read-only (matched {write_pat})"
+    print("[PASS] Public dashboard read-only security check")
+
+    gi_text = open(os.path.join(ROOT, ".gitignore"), "r", encoding="utf-8").read()
+    assert "secrets.h" in gi_text, ".gitignore must exclude secrets.h"
+    print("[PASS] .gitignore excludes secrets.h")
+
+
 if __name__ == "__main__":
     check_ino_braces(os.path.join(ROOT, "firmware", "main", "main.ino"))
     check_dashboard(os.path.join(ROOT, "dashboard", "index.html"))
+    admin_html = os.path.join(ROOT, "dashboard", "admin", "index.html")
+    if os.path.isfile(admin_html):
+        check_dashboard(admin_html)
     check_firebase_config(os.path.join(ROOT, "firebase.json"))
+    check_security_invariants()
     print("All repository checks passed.")
